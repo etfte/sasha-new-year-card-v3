@@ -2007,7 +2007,343 @@
   }
 
   const landscapeSvg = document.querySelector('.winter-landscape');
+  // =========================================================================
+  // Photorealistic Pixel-Level Paper Burn Dissolve Engine (#secret-burn-canvas)
+  // =========================================================================
   const secretCrumpleWrap = document.getElementById('secret-crumple-wrap');
+  const secretBurnCanvas = document.getElementById('secret-burn-canvas');
+  const secretBurnCtx = secretBurnCanvas ? secretBurnCanvas.getContext('2d') : null;
+  const BALL_RES = 260;
+  const ballBufCanvas = document.createElement('canvas');
+  ballBufCanvas.width = BALL_RES;
+  ballBufCanvas.height = BALL_RES;
+  const ballBufCtx = ballBufCanvas.getContext('2d', { willReadFrequently: true });
+
+  let ballOrigRGBA = null;
+  let ballWorkImageData = null;
+  let ballBurnField = null;
+  let ballReady = false;
+  let secretBurnState = 'idle'; // 'idle' | 'unburned' | 'burning'
+  let secretBurnStartMs = 0;
+  const SECRET_BURN_DURATION_MS = 2250;
+  let localFlameWisps = [];
+  let localMicroSparks = [];
+
+  function hash2D(ix, iy) {
+    const n = Math.sin(ix * 127.1 + iy * 311.7) * 43758.5453123;
+    return n - Math.floor(n);
+  }
+
+  function valueNoise2D(x, y) {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const a = hash2D(ix, iy);
+    const b = hash2D(ix + 1, iy);
+    const c = hash2D(ix, iy + 1);
+    const d = hash2D(ix + 1, iy + 1);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  }
+
+  function fbmPaperNoise(x, y) {
+    return (
+      0.55 * valueNoise2D(x, y) +
+      0.3 * valueNoise2D(x * 2.13 + 11.7, y * 2.13 + 5.3) +
+      0.15 * valueNoise2D(x * 4.37 + 23.1, y * 4.37 + 17.9)
+    );
+  }
+
+  function initPhotorealisticPaperBall() {
+    if (!secretBurnCanvas || !secretBurnCtx) return;
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = 'crumpled-parchment-ball.webp?v=303';
+    img.onload = () => {
+      ballBufCtx.clearRect(0, 0, BALL_RES, BALL_RES);
+      ballBufCtx.drawImage(img, 0, 0, BALL_RES, BALL_RES);
+      const srcData = ballBufCtx.getImageData(0, 0, BALL_RES, BALL_RES);
+      ballOrigRGBA = new Uint8ClampedArray(srcData.data);
+      ballWorkImageData = ballBufCtx.createImageData(BALL_RES, BALL_RES);
+      ballBurnField = new Float32Array(BALL_RES * BALL_RES);
+
+      let minVal = 1e9;
+      let maxVal = -1e9;
+      for (let y = 0; y < BALL_RES; y++) {
+        const ny = y / (BALL_RES - 1); // 0 top .. 1 bottom
+        const dy = (y - BALL_RES * 0.54) / (BALL_RES * 0.5);
+        for (let x = 0; x < BALL_RES; x++) {
+          const idx = y * BALL_RES + x;
+          if (ballOrigRGBA[idx * 4 + 3] < 10) {
+            ballBurnField[idx] = -1;
+            continue;
+          }
+          const dx = (x - BALL_RES * 0.5) / (BALL_RES * 0.5);
+          const radial = Math.min(1.15, Math.hypot(dx, dy));
+          const n = fbmPaperNoise(x * 0.036, y * 0.036);
+          // Ignite at bottom torn edges first, eating raggedly upward & inward through creases
+          const raw = (1.0 - ny) * 0.54 + (1.08 - radial) * 0.24 + n * 0.42;
+          ballBurnField[idx] = raw;
+          if (raw < minVal) minVal = raw;
+          if (raw > maxVal) maxVal = raw;
+        }
+      }
+
+      const span = Math.max(0.001, maxVal - minVal);
+      for (let i = 0; i < ballBurnField.length; i++) {
+        if (ballBurnField[i] >= 0) {
+          ballBurnField[i] = 0.02 + 0.9 * ((ballBurnField[i] - minVal) / span);
+        }
+      }
+
+      ballReady = true;
+      if (secretBurnState === 'unburned') {
+        renderSecretBurnCanvas(performance.now());
+      }
+    };
+  }
+
+  function renderSecretBurnCanvas(nowMs) {
+    if (!secretBurnCanvas || !secretBurnCtx || secretBurnState === 'idle') return;
+    const W = secretBurnCanvas.width; // 640 (2x Retina for 320px CSS)
+    const H = secretBurnCanvas.height; // 720 (2x Retina for 360px CSS)
+    secretBurnCtx.clearRect(0, 0, W, H);
+    if (!ballReady) return;
+
+    const drawSize = 428; // 214px CSS diameter
+    const centerX = W * 0.5;
+    const centerY = H * 0.54;
+
+    if (secretBurnState === 'unburned') {
+      ballWorkImageData.data.set(ballOrigRGBA);
+      ballBufCtx.putImageData(ballWorkImageData, 0, 0);
+      secretBurnCtx.drawImage(
+        ballBufCanvas,
+        centerX - drawSize * 0.5,
+        centerY - drawSize * 0.5,
+        drawSize,
+        drawSize
+      );
+      return;
+    }
+
+    // Active pixel-level organic burn dissolve
+    const elapsed = Math.max(0, nowMs - secretBurnStartMs);
+    const pNorm = Math.min(1.12, elapsed / SECRET_BURN_DURATION_MS);
+    const progress = -0.01 + 1.02 * Math.pow(Math.min(1, pNorm), 0.94);
+
+    const out = ballWorkImageData.data;
+    const src = ballOrigRGBA;
+    const field = ballBurnField;
+    const rimCoords = [];
+    const flicker = 0.88 + 0.12 * Math.sin(nowMs * 0.032);
+
+    for (let i = 0, total = BALL_RES * BALL_RES; i < total; i++) {
+      const p4 = i * 4;
+      const a0 = src[p4 + 3];
+      if (a0 < 10) {
+        out[p4 + 3] = 0;
+        continue;
+      }
+
+      const d = field[i] - progress;
+      if (d <= 0) {
+        // Completely burned away -> real jagged hole through the paper ball!
+        out[p4 + 3] = 0;
+      } else if (d <= 0.038) {
+        // Incandescent glowing ember rim eating across the paper!
+        const u = d / 0.038;
+        if (u < 0.36) {
+          const k = u / 0.36;
+          out[p4] = 255;
+          out[p4 + 1] = Math.round((246 - 78 * k) * flicker);
+          out[p4 + 2] = Math.round((186 - 148 * k) * flicker);
+        } else {
+          const k = (u - 0.36) / 0.64;
+          out[p4] = Math.round((255 - 165 * k) * flicker);
+          out[p4 + 1] = Math.round((168 - 148 * k) * flicker);
+          out[p4 + 2] = Math.round(38 * (1 - k));
+        }
+        out[p4 + 3] = a0;
+
+        if ((i & 15) === 0 && Math.random() < 0.16) {
+          rimCoords.push(i);
+        }
+      } else if (d <= 0.1) {
+        // Brittle blackened charcoal band (retaining 3D crease relief!)
+        const u = (d - 0.038) / 0.062;
+        const origLum = (src[p4] * 0.3 + src[p4 + 1] * 0.59 + src[p4 + 2] * 0.11) / 255;
+        const charShade = 10 + origLum * 18;
+        const brownR = 54 * origLum;
+        const brownG = 28 * origLum;
+        const brownB = 13 * origLum;
+        out[p4] = Math.round(charShade * (1 - u) + brownR * u);
+        out[p4 + 1] = Math.round(charShade * 0.85 * (1 - u) + brownG * u);
+        out[p4 + 2] = Math.round(charShade * 0.78 * (1 - u) + brownB * u);
+        out[p4 + 3] = a0;
+      } else if (d <= 0.215) {
+        // Warm toasted / scorched brown heat halo ahead of the char band
+        const u = (d - 0.1) / 0.115;
+        const r0 = src[p4];
+        const g0 = src[p4 + 1];
+        const b0 = src[p4 + 2];
+        out[p4] = Math.round(r0 * (0.24 + 0.76 * u));
+        out[p4 + 1] = Math.round(g0 * (0.13 + 0.87 * u * u));
+        out[p4 + 2] = Math.round(b0 * (0.06 + 0.94 * u * u * u));
+        out[p4 + 3] = a0;
+      } else {
+        out[p4] = src[p4];
+        out[p4 + 1] = src[p4 + 1];
+        out[p4 + 2] = src[p4 + 2];
+        out[p4 + 3] = a0;
+      }
+    }
+
+    ballBufCtx.putImageData(ballWorkImageData, 0, 0);
+
+    // Slight thermal shrink & upward draft as paper turns to ash
+    const shrink = 1 - 0.13 * Math.min(1, pNorm * pNorm);
+    const curSize = drawSize * shrink;
+    const curY = centerY - 18 * Math.min(1, pNorm * pNorm);
+    const leftX = centerX - curSize * 0.5;
+    const topY = curY - curSize * 0.5;
+
+    // 1. Soft warm ambient firelight behind the burning paper ball
+    const auraAlpha = Math.sin(Math.min(1, pNorm) * Math.PI) * 0.42;
+    if (auraAlpha > 0.01) {
+      const ag = secretBurnCtx.createRadialGradient(
+        centerX,
+        curY - 12,
+        12,
+        centerX,
+        curY - 12,
+        curSize * 0.68
+      );
+      ag.addColorStop(0, `rgba(255, 134, 32, ${auraAlpha.toFixed(3)})`);
+      ag.addColorStop(0.55, `rgba(218, 52, 12, ${(auraAlpha * 0.42).toFixed(3)})`);
+      ag.addColorStop(1, 'rgba(180, 24, 6, 0)');
+      secretBurnCtx.fillStyle = ag;
+      secretBurnCtx.beginPath();
+      secretBurnCtx.arc(centerX, curY - 12, curSize * 0.68, 0, Math.PI * 2);
+      secretBurnCtx.fill();
+    }
+
+    // 2. Draw the burning, charring, hole-eaten photorealistic crumpled paper ball
+    secretBurnCtx.drawImage(ballBufCanvas, leftX, topY, curSize, curSize);
+
+    // 3. Spawn translucent wispy flame licks & micro-sparks directly off the live glowing ember rim!
+    if (rimCoords.length > 0) {
+      const spawnCount = Math.min(9, rimCoords.length);
+      for (let k = 0; k < spawnCount; k++) {
+        const pick = rimCoords[(Math.random() * rimCoords.length) | 0];
+        const bx = pick % BALL_RES;
+        const by = (pick / BALL_RES) | 0;
+        const sx = leftX + (bx / BALL_RES) * curSize;
+        const sy = topY + (by / BALL_RES) * curSize;
+
+        localFlameWisps.push({
+          x: sx + (Math.random() - 0.5) * 6,
+          y: sy,
+          vx: (Math.random() - 0.5) * 1.1 + (centerX - sx) * 0.008,
+          vy: -(2.4 + Math.random() * 3.2),
+          rx: 13 + Math.random() * 15,
+          ry: 24 + Math.random() * 28,
+          alpha: 0.24 + Math.random() * 0.14,
+          decay: 0.022 + Math.random() * 0.012,
+          phase: Math.random() * Math.PI * 2
+        });
+
+        if (Math.random() < 0.55) {
+          localMicroSparks.push({
+            x: sx,
+            y: sy,
+            vx: (Math.random() - 0.5) * 2.6,
+            vy: -(2.2 + Math.random() * 4.2),
+            r: 1.4 + Math.random() * 2.2,
+            alpha: 1,
+            decay: 0.026 + Math.random() * 0.018,
+            hot: Math.random() < 0.5
+          });
+        }
+      }
+
+      // Also feed global sky canvas ash flakes & smoke from the exact burn front
+      if (secretCrumpleWrap && Math.random() < 0.78) {
+        const wr = secretCrumpleWrap.getBoundingClientRect();
+        const pick = rimCoords[(Math.random() * rimCoords.length) | 0];
+        const bx = pick % BALL_RES;
+        const by = (pick / BALL_RES) | 0;
+        const screenX = wr.left + ((leftX + (bx / BALL_RES) * curSize) / W) * wr.width;
+        const screenY = wr.top + ((topY + (by / BALL_RES) * curSize) / H) * wr.height;
+        paperAshFlakes.push({
+          x: screenX,
+          y: screenY,
+          vx: (Math.random() - 0.5) * 1.8,
+          vy: -(1.4 + Math.random() * 2.2),
+          size: 3.5 + Math.random() * 4.8,
+          rot: Math.random() * Math.PI * 2,
+          vRot: (Math.random() - 0.5) * 0.14,
+          alpha: 0.92,
+          decay: 0.013 + Math.random() * 0.009
+        });
+      }
+    }
+
+    // 4. Render translucent additive wispy flames licking upward from the ember front (never hiding the paper!)
+    secretBurnCtx.save();
+    secretBurnCtx.globalCompositeOperation = 'lighter';
+
+    for (let i = localFlameWisps.length - 1; i >= 0; i--) {
+      const w = localFlameWisps[i];
+      w.phase += 0.24;
+      w.x += w.vx + Math.sin(w.phase) * 0.95;
+      w.y += w.vy;
+      w.rx *= 0.965;
+      w.ry *= 0.985;
+      w.alpha -= w.decay;
+      if (w.alpha <= 0.008 || w.rx < 2) {
+        localFlameWisps.splice(i, 1);
+        continue;
+      }
+
+      secretBurnCtx.save();
+      secretBurnCtx.translate(w.x, w.y);
+      secretBurnCtx.rotate(Math.sin(w.phase * 0.7) * 0.18);
+      secretBurnCtx.scale(1, w.ry / Math.max(1, w.rx));
+      const fg = secretBurnCtx.createRadialGradient(0, 0, 0, 0, 0, w.rx);
+      fg.addColorStop(0, `rgba(255, 238, 162, ${(w.alpha * 0.95).toFixed(3)})`);
+      fg.addColorStop(0.42, `rgba(255, 132, 28, ${(w.alpha * 0.78).toFixed(3)})`);
+      fg.addColorStop(0.8, `rgba(220, 42, 10, ${(w.alpha * 0.34).toFixed(3)})`);
+      fg.addColorStop(1, 'rgba(180, 18, 4, 0)');
+      secretBurnCtx.fillStyle = fg;
+      secretBurnCtx.beginPath();
+      secretBurnCtx.arc(0, 0, w.rx, 0, Math.PI * 2);
+      secretBurnCtx.fill();
+      secretBurnCtx.restore();
+    }
+
+    for (let i = localMicroSparks.length - 1; i >= 0; i--) {
+      const sp = localMicroSparks[i];
+      sp.x += sp.vx;
+      sp.y += sp.vy;
+      sp.vx *= 0.97;
+      sp.alpha -= sp.decay;
+      if (sp.alpha <= 0.02) {
+        localMicroSparks.splice(i, 1);
+        continue;
+      }
+      secretBurnCtx.fillStyle = sp.hot
+        ? `rgba(255, 246, 200, ${sp.alpha.toFixed(3)})`
+        : `rgba(255, 138, 36, ${sp.alpha.toFixed(3)})`;
+      secretBurnCtx.beginPath();
+      secretBurnCtx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+      secretBurnCtx.fill();
+    }
+
+    secretBurnCtx.restore();
+  }
   let treeFirePhase = 'none'; // 'none' | 'burning' | 'smoldering'
   let trashFirePhase = 'none'; // 'none' | 'burning' | 'pressurized'
   let secretWadFirePhase = 'none'; // 'none' | 'burning'
@@ -2968,6 +3304,7 @@
     }
 
     drawTreeFireAndFireworks(nowMs);
+    renderSecretBurnCanvas(nowMs);
 
     requestAnimationFrame(drawSnow);
   }
@@ -3658,31 +3995,33 @@
       );
     }, 7820);
 
-    // 8.60s: "скомкивается" — All 4 torn pieces fold & crush inward into a tight 3D crumpled paper ball!
+    // 8.60s: "скомкивается" — All 4 torn pieces wrinkle, fold in 3D & crunch into the photorealistic 3D paper ball!
     const tSecretCrumple = window.setTimeout(() => {
+      secretBurnState = 'unburned';
+      localFlameWisps = [];
+      localMicroSparks = [];
+      renderSecretBurnCanvas(performance.now());
       scene.classList.remove('is-secret-tearing');
       scene.classList.add('is-secret-crumpling');
       playPaperCrumpleSound();
     }, 8600);
 
-    // 9.42s: "и сгорает" — Crumpled paper ball bursts into flames, chars black & disintegrates to ash!
+    // 9.56s: "и сгорает" — Glowing molten ember front ignites at bottom & eats organically across the 3D paper folds!
     const tSecretBurn = window.setTimeout(() => {
+      secretBurnState = 'burning';
+      secretBurnStartMs = performance.now();
       scene.classList.remove('is-secret-crumpling');
       scene.classList.add('is-secret-burning');
-      secretWadFirePhase = 'burning';
       playTrashIgniteSound();
-      const sRect = letterDeck.getBoundingClientRect();
-      burstParticles(
-        sRect.left + sRect.width * 0.5,
-        sRect.top + sRect.height * 0.5,
-        18,
-        ['🔥', '✨', '💨']
-      );
-    }, 9420);
+    }, 9560);
 
-    // 10.82s: "открывается 6 страница" — Flames dissolve into golden sparks, timer heals & Page 6 blooms open!
+    // 11.78s: "открывается 6 страница" — Burned ball finishes turning to drifting ash, timer heals & Page 6 blooms open!
     const tRevealPage6 = window.setTimeout(() => {
+      secretBurnState = 'idle';
       secretWadFirePhase = 'none';
+      if (secretBurnCtx && secretBurnCanvas) {
+        secretBurnCtx.clearRect(0, 0, secretBurnCanvas.width, secretBurnCanvas.height);
+      }
       isV3IntroGlitch = false;
       couponActivated = true;
       wishSent = true;
@@ -3709,7 +4048,7 @@
       burstParticles(
         sRect.left + sRect.width * 0.5,
         sRect.top + sRect.height * 0.48,
-        24,
+        20,
         ['✨', '❤️', '❄️', '⭐']
       );
       playPaperRustle(0.95);
@@ -3724,11 +4063,11 @@
           'open'
         );
       }
-    }, 10820);
+    }, 11780);
 
     const tUnlock = window.setTimeout(() => {
       isAnimating = false;
-    }, 11480);
+    }, 12440);
 
     finaleTimers.push(
       tRewindStart,
@@ -3751,6 +4090,7 @@
     );
   }
 
+  initPhotorealisticPaperBall();
   initContentProtection();
   initNewYearCountdown();
   applySavedWishUI();

@@ -14,12 +14,13 @@
     href="https://fonts.googleapis.com/css2?family=Alice&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,600&family=Great+Vibes&family=Marck+Script&family=Montserrat:wght@500;600;700&family=Philosopher:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,500;0,600;1,500&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=302" />
+  <link rel="stylesheet" href="style.css?v=303" />
   <link rel="preload" as="image" href="envelope-pocket.webp?v=98" />
   <link rel="preload" as="image" href="envelope-flap.webp?v=98" />
   <link rel="preload" as="image" href="envelope-wreath.webp?v=98" />
   <link rel="preload" as="image" href="envelope-seal.webp?v=99" />
   <link rel="preload" as="image" href="card-secret-torn.webp?v=209" />
+  <link rel="preload" as="image" href="crumpled-parchment-ball.webp?v=303" />
   <link rel="preload" as="image" href="trash-shot-1.webp?v=216" />
   <link rel="preload" as="image" href="trash-shot-2.webp?v=216" />
   <link rel="preload" as="image" href="trash-shot-3.webp?v=216" />
@@ -1174,84 +1175,17 @@
               </div>
             </div>
 
+            <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
+              <defs>
+                <filter id="paperCrumpleFilter" x="-15%" y="-15%" width="130%" height="130%">
+                  <feTurbulence type="fractalNoise" baseFrequency="0.042" numOctaves="3" seed="11" result="wrinkleNoise" />
+                  <feDisplacementMap in="SourceGraphic" in2="wrinkleNoise" scale="20" xChannelSelector="R" yChannelSelector="G" />
+                </filter>
+              </defs>
+            </svg>
+
             <div class="secret-crumple-wrap" id="secret-crumple-wrap">
-              <svg class="secret-crumple-svg" viewBox="0 0 220 240" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <defs>
-                  <radialGradient id="wadFireGlow" cx="50%" cy="54%" r="50%">
-                    <stop offset="0%" stop-color="#ff9a2e" stop-opacity="0.88" />
-                    <stop offset="52%" stop-color="#e63910" stop-opacity="0.38" />
-                    <stop offset="100%" stop-color="#9e1404" stop-opacity="0" />
-                  </radialGradient>
-                  <linearGradient id="wadFlameOuterGrad" x1="110" y1="8" x2="110" y2="206" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#ffb138" stop-opacity="0.92" />
-                    <stop offset="48%" stop-color="#f53d14" stop-opacity="0.98" />
-                    <stop offset="100%" stop-color="#8c0d05" />
-                  </linearGradient>
-                  <linearGradient id="wadFlameMidGrad" x1="110" y1="34" x2="110" y2="202" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#ffea78" />
-                    <stop offset="56%" stop-color="#ff7d1c" />
-                    <stop offset="100%" stop-color="#d4260b" />
-                  </linearGradient>
-                  <linearGradient id="wadFlameCoreGrad" x1="110" y1="70" x2="110" y2="198" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#fffef2" />
-                    <stop offset="64%" stop-color="#ffd96e" />
-                    <stop offset="100%" stop-color="#ff9428" />
-                  </linearGradient>
-                </defs>
-
-                <circle class="wad-fire-aura" cx="110" cy="128" r="96" fill="url(#wadFireGlow)" />
-
-                <!-- Rear flame tongue behind crumpled ball -->
-                <path
-                  class="wad-flame wad-flame--back"
-                  d="M110 10 C125 36 146 46 139 74 C162 62 178 92 166 122 C184 122 188 154 170 180 C152 198 68 198 50 180 C32 154 36 122 54 122 C42 92 58 62 81 74 C74 46 95 36 110 10 Z"
-                  fill="url(#wadFlameOuterGrad)"
-                />
-
-                <!-- Sculpted 3D Multi-Faceted Crumpled Parchment Ball -->
-                <g class="wad-ball">
-                  <polygon points="62,74 96,58 134,63 162,82 173,118 164,156 136,182 94,185 58,166 45,128 49,94" fill="#d9be8e" stroke="#8e6935" stroke-width="1.2" />
-                  <polygon points="62,74 96,58 106,94 78,108 49,94" fill="#f3e3c2" stroke="#b38c52" stroke-width="1" />
-                  <polygon points="96,58 134,63 126,98 106,94" fill="#e5cc9c" stroke="#9e773f" stroke-width="1" />
-                  <polygon points="134,63 162,82 146,114 126,98" fill="#efe0be" stroke="#aa844b" stroke-width="1" />
-                  <polygon points="162,82 173,118 148,136 146,114" fill="#cbb07e" stroke="#8a6532" stroke-width="1" />
-                  <polygon points="49,94 78,108 72,140 45,128" fill="#d3b785" stroke="#8c6734" stroke-width="1" />
-                  <polygon points="78,108 106,94 122,126 94,144 72,140" fill="#f6e8cb" stroke="#b58e54" stroke-width="1.1" />
-                  <polygon points="106,94 126,98 146,114 148,136 122,126" fill="#dec494" stroke="#98723c" stroke-width="1" />
-                  <polygon points="45,128 72,140 84,168 58,166" fill="#bfa16f" stroke="#7d5929" stroke-width="1" />
-                  <polygon points="72,140 94,144 116,162 94,185 84,168" fill="#e8cfa1" stroke="#9c753e" stroke-width="1" />
-                  <polygon points="94,144 122,126 148,136 136,166 116,162" fill="#efe0be" stroke="#a68047" stroke-width="1" />
-                  <polygon points="148,136 173,118 164,156 136,166" fill="#b99a68" stroke="#785527" stroke-width="1" />
-                  <polygon points="116,162 136,166 164,156 136,182 94,185" fill="#c7a977" stroke="#805c2b" stroke-width="1" />
-
-                  <!-- Crumpled ink text traces on folded facets -->
-                  <path d="M84 116 Q98 112 112 117 M81 124 Q96 121 114 126 M86 132 Q99 130 109 133" stroke="rgba(42, 24, 16, 0.45)" stroke-width="1.3" stroke-linecap="round" />
-                  <path d="M108 75 Q118 73 126 78 M105 83 Q116 81 123 85" stroke="rgba(132, 21, 29, 0.46)" stroke-width="1.3" stroke-linecap="round" />
-                  <path d="M114 146 Q126 143 137 148 M111 153 Q124 150 133 154" stroke="rgba(42, 24, 16, 0.38)" stroke-width="1.2" stroke-linecap="round" />
-
-                  <!-- Glowing fiery ember cracks across creases as paper chars -->
-                  <g class="wad-ember-cracks">
-                    <polyline points="62,74 78,108 94,144 94,185" stroke="#ff6e1a" stroke-width="2.2" stroke-linecap="round" />
-                    <polyline points="134,63 126,98 122,126 116,162" stroke="#ff962e" stroke-width="2" stroke-linecap="round" />
-                    <polyline points="49,94 106,94 146,114 164,156" stroke="#ff5510" stroke-width="2.1" stroke-linecap="round" />
-                    <polyline points="45,128 72,140 122,126 173,118" stroke="#ffb340" stroke-width="1.8" stroke-linecap="round" />
-                  </g>
-                </g>
-
-                <!-- Front flames engulfing the crumpled secret page -->
-                <g class="wad-flames-front">
-                  <path
-                    class="wad-flame wad-flame--mid"
-                    d="M110 32 C122 56 138 68 132 92 C150 84 162 110 151 136 C165 138 166 164 150 184 C134 198 86 198 70 184 C54 164 55 138 69 136 C58 110 70 84 88 92 C82 68 98 56 110 32 Z"
-                    fill="url(#wadFlameMidGrad)"
-                  />
-                  <path
-                    class="wad-flame wad-flame--core"
-                    d="M110 68 C119 88 130 100 125 118 C138 116 144 138 135 160 C142 166 139 182 128 190 C118 197 102 197 92 190 C81 182 78 166 85 160 C76 138 82 116 95 118 C90 100 101 88 110 68 Z"
-                    fill="url(#wadFlameCoreGrad)"
-                  />
-                </g>
-              </svg>
+              <canvas class="secret-burn-canvas" id="secret-burn-canvas" width="640" height="720"></canvas>
             </div>
           </div>
         </div>
@@ -1733,6 +1667,6 @@
     </div>
   </div>
 
-  <script src="script.js?v=302"></script>
+  <script src="script.js?v=303"></script>
 </body>
 </html>

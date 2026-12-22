@@ -4560,18 +4560,22 @@ body.is-v3-rewinding .stage::after {
   100% { transform: translate3d(26px, 26px, 16px) rotateZ(-12deg) rotateX(-8deg); }
 }
 
-/* Stage 2: All 4 torn pieces fold & crush inward into a tight crumpled paper ball ("скомкивается") */
+/* Stage 2: All 4 torn pieces wrinkle, fold in 3D & crunch inward into the photorealistic 3D paper ball ("скомкивается") */
+.envelope-scene.is-secret-crumpling .secret-scrap {
+  transform-origin: 50% 50%;
+}
+
 .envelope-scene.is-secret-crumpling .secret-scrap--tl {
-  animation: scrapCrushTL 0.68s cubic-bezier(0.32, 0, 0.24, 1) forwards;
+  animation: scrapCrushTL 0.78s cubic-bezier(0.32, 0, 0.2, 1) forwards;
 }
 .envelope-scene.is-secret-crumpling .secret-scrap--tr {
-  animation: scrapCrushTR 0.68s cubic-bezier(0.32, 0, 0.24, 1) forwards;
+  animation: scrapCrushTR 0.78s cubic-bezier(0.32, 0, 0.2, 1) forwards;
 }
 .envelope-scene.is-secret-crumpling .secret-scrap--bl {
-  animation: scrapCrushBL 0.68s cubic-bezier(0.32, 0, 0.24, 1) forwards;
+  animation: scrapCrushBL 0.78s cubic-bezier(0.32, 0, 0.2, 1) forwards;
 }
 .envelope-scene.is-secret-crumpling .secret-scrap--br {
-  animation: scrapCrushBR 0.68s cubic-bezier(0.32, 0, 0.24, 1) forwards;
+  animation: scrapCrushBR 0.78s cubic-bezier(0.32, 0, 0.2, 1) forwards;
 }
 
 .envelope-scene.is-secret-burning .secret-scraps {
@@ -4580,186 +4584,152 @@ body.is-v3-rewinding .stage::after {
 }
 
 @keyframes scrapCrushTL {
-  0% { opacity: 1; transform: translate3d(-26px, -22px, 14px) rotateZ(-10deg) scale(1); }
-  65% { opacity: 1; }
-  100% { opacity: 0; transform: translate3d(26px, 28px, 0) rotateZ(-58deg) rotateX(55deg) scale(0.18); }
-}
-@keyframes scrapCrushTR {
-  0% { opacity: 1; transform: translate3d(28px, -20px, 18px) rotateZ(11deg) scale(1); }
-  65% { opacity: 1; }
-  100% { opacity: 0; transform: translate3d(-26px, 28px, 0) rotateZ(62deg) rotateY(-55deg) scale(0.18); }
-}
-@keyframes scrapCrushBL {
-  0% { opacity: 1; transform: translate3d(-24px, 24px, 12px) rotateZ(9deg) scale(1); }
-  65% { opacity: 1; }
-  100% { opacity: 0; transform: translate3d(26px, -28px, 0) rotateZ(54deg) rotateY(55deg) scale(0.18); }
-}
-@keyframes scrapCrushBR {
-  0% { opacity: 1; transform: translate3d(26px, 26px, 16px) rotateZ(-12deg) scale(1); }
-  65% { opacity: 1; }
-  100% { opacity: 0; transform: translate3d(-26px, -28px, 0) rotateZ(-64deg) rotateX(-55deg) scale(0.18); }
+  0% {
+    opacity: 1;
+    filter: drop-shadow(0 18px 28px rgba(2, 6, 15, 0.68)) brightness(1);
+    transform: translate3d(-26px, -22px, 14px) rotateZ(-10deg) scale(1);
+  }
+  32% {
+    opacity: 1;
+    filter: url(#paperCrumpleFilter) brightness(0.86) contrast(1.12) drop-shadow(0 14px 20px rgba(0, 0, 0, 0.72));
+    transform: translate3d(8px, 14px, 26px) rotateX(-52deg) rotateY(44deg) rotateZ(-28deg) scale(0.64);
+  }
+  58% {
+    opacity: 0.92;
+    filter: url(#paperCrumpleFilter) brightness(0.76) contrast(1.18);
+    transform: translate3d(18px, 22px, 10px) rotateX(-68deg) rotateY(58deg) rotateZ(-38deg) scale(0.46);
+  }
+  82%, 100% {
+    opacity: 0;
+    transform: translate3d(14px, 18px, 0) rotateX(-76deg) rotateY(64deg) rotateZ(-44deg) scale(0.38);
+  }
 }
 
-/* 3D Crumpled Parchment Ball + Fire SVG Rig */
+@keyframes scrapCrushTR {
+  0% {
+    opacity: 1;
+    filter: drop-shadow(0 18px 28px rgba(2, 6, 15, 0.68)) brightness(1);
+    transform: translate3d(28px, -20px, 18px) rotateZ(11deg) scale(1);
+  }
+  32% {
+    opacity: 1;
+    filter: url(#paperCrumpleFilter) brightness(0.82) contrast(1.14) drop-shadow(0 14px 20px rgba(0, 0, 0, 0.72));
+    transform: translate3d(-10px, 14px, 20px) rotateX(-48deg) rotateY(-50deg) rotateZ(32deg) scale(0.63);
+  }
+  58% {
+    opacity: 0.9;
+    filter: url(#paperCrumpleFilter) brightness(0.73) contrast(1.2);
+    transform: translate3d(-18px, 22px, 8px) rotateX(-64deg) rotateY(-62deg) rotateZ(44deg) scale(0.45);
+  }
+  82%, 100% {
+    opacity: 0;
+    transform: translate3d(-14px, 18px, 0) rotateX(-72deg) rotateY(-68deg) rotateZ(50deg) scale(0.38);
+  }
+}
+
+@keyframes scrapCrushBL {
+  0% {
+    opacity: 1;
+    filter: drop-shadow(0 18px 28px rgba(2, 6, 15, 0.68)) brightness(1);
+    transform: translate3d(-24px, 24px, 12px) rotateZ(9deg) scale(1);
+  }
+  32% {
+    opacity: 1;
+    filter: url(#paperCrumpleFilter) brightness(0.84) contrast(1.13) drop-shadow(0 14px 20px rgba(0, 0, 0, 0.72));
+    transform: translate3d(10px, -14px, 24px) rotateX(54deg) rotateY(46deg) rotateZ(26deg) scale(0.63);
+  }
+  58% {
+    opacity: 0.9;
+    filter: url(#paperCrumpleFilter) brightness(0.75) contrast(1.18);
+    transform: translate3d(18px, -20px, 8px) rotateX(68deg) rotateY(58deg) rotateZ(38deg) scale(0.45);
+  }
+  82%, 100% {
+    opacity: 0;
+    transform: translate3d(14px, -16px, 0) rotateX(74deg) rotateY(64deg) rotateZ(44deg) scale(0.38);
+  }
+}
+
+@keyframes scrapCrushBR {
+  0% {
+    opacity: 1;
+    filter: drop-shadow(0 18px 28px rgba(2, 6, 15, 0.68)) brightness(1);
+    transform: translate3d(26px, 26px, 16px) rotateZ(-12deg) scale(1);
+  }
+  32% {
+    opacity: 1;
+    filter: url(#paperCrumpleFilter) brightness(0.8) contrast(1.15) drop-shadow(0 14px 20px rgba(0, 0, 0, 0.72));
+    transform: translate3d(-10px, -14px, 16px) rotateX(52deg) rotateY(-48deg) rotateZ(-30deg) scale(0.62);
+  }
+  58% {
+    opacity: 0.9;
+    filter: url(#paperCrumpleFilter) brightness(0.72) contrast(1.2);
+    transform: translate3d(-18px, -20px, 6px) rotateX(66deg) rotateY(-60deg) rotateZ(-42deg) scale(0.45);
+  }
+  82%, 100% {
+    opacity: 0;
+    transform: translate3d(-14px, -16px, 0) rotateX(74deg) rotateY(-66deg) rotateZ(-48deg) scale(0.38);
+  }
+}
+
+/* Photorealistic 3D Crumpled Parchment Ball + Pixel-Level Burn Canvas */
 .secret-crumple-wrap {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 220px;
-  height: 240px;
-  transform: translate3d(-50%, -50%, 0) scale(0.2);
+  width: 320px;
+  height: 360px;
+  transform: translate3d(-50%, -50%, 0) scale(0.4);
   opacity: 0;
   pointer-events: none;
-  filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.72));
+  filter: drop-shadow(0 22px 36px rgba(0, 0, 0, 0.76));
+  will-change: transform, opacity;
 }
 
-.secret-crumple-svg {
+.secret-burn-canvas {
   width: 100%;
   height: 100%;
   display: block;
-  overflow: visible;
-}
-
-.wad-fire-aura,
-.wad-flame,
-.wad-flames-front,
-.wad-ember-cracks {
-  opacity: 0;
-}
-
-.wad-flame {
-  transform-box: view-box;
-  transform-origin: 110px 188px;
-}
-
-.wad-ball {
-  transform-box: view-box;
-  transform-origin: 110px 124px;
 }
 
 .envelope-scene.is-secret-crumpling .secret-crumple-wrap {
-  animation: crumpleWadForm 0.82s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: crumpleWadTactileSqueeze 0.96s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-@keyframes crumpleWadForm {
-  0%, 16% {
+/* Two physical hand-squeeze crunches with realistic paper springback */
+@keyframes crumpleWadTactileSqueeze {
+  0%, 24% {
     opacity: 0;
-    transform: translate3d(-50%, -50%, 0) scale(1.42) rotate(-18deg);
+    transform: translate3d(-50%, -50%, 0) scale(1.24, 1.18) rotate(-14deg);
   }
-  48% {
+  44% {
     opacity: 1;
-    transform: translate3d(-50%, -50%, 0) scale(0.84) rotate(7deg);
+    transform: translate3d(-50%, -50%, 0) scale(1.08, 1.04) rotate(-5deg);
   }
-  72% {
+  62% {
     opacity: 1;
-    transform: translate3d(-50%, -50%, 0) scale(1.04) rotate(-4deg);
+    transform: translate3d(-50%, calc(-50% + 2px), 0) scale(0.91, 0.96) rotate(4deg);
+  }
+  76% {
+    opacity: 1;
+    transform: translate3d(-50%, -50%, 0) scale(0.98, 0.97) rotate(-2deg);
+  }
+  90% {
+    opacity: 1;
+    transform: translate3d(-50%, calc(-50% + 1px), 0) scale(0.89, 0.91) rotate(2deg);
   }
   100% {
     opacity: 1;
-    transform: translate3d(-50%, -50%, 0) scale(0.94) rotate(0deg);
+    transform: translate3d(-50%, -50%, 0) scale(0.93, 0.93) rotate(0deg);
   }
 }
 
-/* Stage 3: Crumpled paper ball bursts into flames, chars black & disintegrates to ash ("и сгорает") */
+/* Stage 3: Pixel-level glowing ember front consumes the photorealistic crumpled ball ("и сгорает") */
 .envelope-scene.is-secret-burning .secret-crumple-wrap {
   opacity: 1;
-  animation: crumpleWadBurnWrap 1.45s ease-in forwards;
-}
-
-.envelope-scene.is-secret-burning .wad-fire-aura {
-  animation: wadFireAuraCurve 1.45s ease-out forwards;
-}
-
-.envelope-scene.is-secret-burning .wad-flames-front {
-  opacity: 1;
-}
-
-.envelope-scene.is-secret-burning .wad-flame--back {
-  opacity: 1;
-  animation:
-    treeFlameDanceA 0.19s ease-in-out infinite alternate,
-    wadFlameFadeCurve 1.45s ease-in forwards;
-}
-
-.envelope-scene.is-secret-burning .wad-flame--mid {
-  opacity: 1;
-  animation:
-    treeFlameDanceB 0.15s ease-in-out infinite alternate,
-    wadFlameFadeCurve 1.45s ease-in forwards;
-}
-
-.envelope-scene.is-secret-burning .wad-flame--core {
-  opacity: 1;
-  animation:
-    treeFlameDanceC 0.12s ease-in-out infinite alternate,
-    wadFlameFadeCurve 1.45s ease-in forwards;
-}
-
-.envelope-scene.is-secret-burning .wad-ball {
-  animation: wadBallCharAndCrumble 1.42s cubic-bezier(0.32, 0, 0.42, 1) forwards;
-}
-
-.envelope-scene.is-secret-burning .wad-ember-cracks {
-  animation: wadEmberCracksGlow 1.42s ease-in-out forwards;
-}
-
-@keyframes crumpleWadBurnWrap {
-  0% {
-    opacity: 1;
-    transform: translate3d(-50%, -50%, 0) scale(0.94);
-  }
-  74% {
-    opacity: 1;
-    transform: translate3d(-50%, calc(-50% - 14px), 0) scale(0.86);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(-50%, calc(-50% - 42px), 0) scale(0.44);
-  }
-}
-
-@keyframes wadFireAuraCurve {
-  0% { opacity: 0; }
-  14% { opacity: 1; }
-  75% { opacity: 0.92; }
-  100% { opacity: 0; }
-}
-
-@keyframes wadFlameFadeCurve {
-  0% { opacity: 0.2; }
-  12% { opacity: 1; }
-  76% { opacity: 0.95; }
-  100% { opacity: 0; }
-}
-
-@keyframes wadBallCharAndCrumble {
-  0% {
-    filter: sepia(0.1) brightness(1) contrast(1);
-    transform: scale(1) rotate(0deg);
-    opacity: 1;
-  }
-  38% {
-    filter: sepia(0.85) saturate(1.4) brightness(0.54) contrast(1.35);
-    transform: scale(0.92) rotate(-4deg);
-    opacity: 1;
-  }
-  72% {
-    filter: grayscale(0.75) brightness(0.18) contrast(1.7);
-    transform: scale(0.66) rotate(6deg);
-    opacity: 0.92;
-  }
-  100% {
-    filter: grayscale(1) brightness(0.08) contrast(1.8);
-    transform: scale(0.18) rotate(14deg);
-    opacity: 0;
-  }
-}
-
-@keyframes wadEmberCracksGlow {
-  0% { opacity: 0; }
-  25% { opacity: 0.95; filter: drop-shadow(0 0 6px #ff7b1c); }
-  74% { opacity: 1; filter: drop-shadow(0 0 10px #ff4508); }
-  100% { opacity: 0; }
+  transform: translate3d(-50%, -50%, 0) scale(0.93, 0.93);
+  filter:
+    drop-shadow(0 18px 30px rgba(0, 0, 0, 0.65))
+    drop-shadow(0 0 22px rgba(255, 98, 22, 0.36));
 }
 
 /* Warm Page 6 Reveal & Heart Heal after Secret Page Burns Away */
