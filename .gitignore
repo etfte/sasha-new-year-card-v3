@@ -1,0 +1,25 @@
+# Environment & secrets
+.env
+.env.*
+credentials.json
+secrets.*
+
+# Logs, backups, dumps & temporary files
+*.log
+*.bak
+*.dmp
+*.dump
+.cache/
+__pycache__/
+tmp/
+temp/
+_preview-*.html
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Forbidden instructions
+GEMINI.md
+**/GEMINI.md
