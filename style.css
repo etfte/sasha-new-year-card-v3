@@ -914,7 +914,7 @@ body.is-tree-burned .tree-ember-glow {
 .envelope-scene:not(.is-open):not(.is-closing) .letter-page {
   opacity: 0;
   visibility: hidden;
-  transform: translate3d(0, -46%, 0) scale(0.54);
+  transform: translate3d(0, -51%, 0) scale(0.46);
   transition: none;
 }
 
@@ -976,10 +976,10 @@ body.is-tree-burned .tree-ember-glow {
   z-index: 5;
   pointer-events: none;
   box-shadow: var(--shadow-card);
-  transform: translate3d(0, -46%, 0) scale(0.54);
+  transform: translate3d(0, -51%, 0) scale(0.46);
   transition:
-    transform 0.38s var(--transition-ease) 0s,
-    opacity 0.16s ease 0.22s,
+    transform 0.36s var(--transition-ease) 0s,
+    opacity 0.16s ease 0.24s,
     visibility 0s linear 0.38s;
 }
 
