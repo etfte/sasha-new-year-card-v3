@@ -43,6 +43,8 @@
   const OPEN_COUNT_STORAGE_KEY = 'sasha_ny2027_v3_open_count';
   const RESET_EPOCH_STORAGE_KEY = 'sasha_ny2027_v3_reset_epoch';
   const FOREVER_ANSWER_STORAGE_KEY = 'sasha_ny2027_v3_forever_answer';
+  const VISITOR_ID_STORAGE_KEY = 'sasha_ny2027_visitor_id';
+  const DEVICE_TOTAL_VISITS_KEY = 'sasha_ny2027_device_total_visits';
 
   const foreverModal = document.getElementById('forever-modal');
   const foreverButtons = Array.from(document.querySelectorAll('[data-forever-answer]'));
@@ -813,33 +815,373 @@
     setCountdownGlitchMode(isSecretPage);
   }
 
-  function detectDeviceLabel() {
+  // =========================================================================
+  // Detailed Visitor Identification (Device ID, Model, OS, App, GPU, GeoIP)
+  // =========================================================================
+  const visitorMeta = {
+    id: getOrCreateVisitorId(),
+    deviceVisits: incrementPermanentDeviceVisits(),
+    gpu: detectCleanGpuName(),
+    hintModel: '',
+    hintPlatform: '',
+    hintPlatformVersion: '',
+    ip: '',
+    city: '',
+    region: '',
+    country: '',
+    isp: ''
+  };
+
+  function getOrCreateVisitorId() {
+    try {
+      const existing = window.localStorage.getItem(VISITOR_ID_STORAGE_KEY);
+      if (existing && /^#[0-9A-Z]{4,6}$/.test(existing)) {
+        return existing;
+      }
+      const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+      const bytes = new Uint8Array(4);
+      if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+        window.crypto.getRandomValues(bytes);
+      } else {
+        for (let i = 0; i < 4; i++) bytes[i] = Math.floor(Math.random() * 256);
+      }
+      let tag = '#';
+      for (let i = 0; i < 4; i++) {
+        tag += alphabet[bytes[i] % alphabet.length];
+      }
+      if (!IS_SILENT_PREVIEW) {
+        window.localStorage.setItem(VISITOR_ID_STORAGE_KEY, tag);
+      }
+      return tag;
+    } catch {
+      return '#ANON';
+    }
+  }
+
+  function incrementPermanentDeviceVisits() {
+    if (IS_SILENT_PREVIEW) return 1;
+    try {
+      const prev = parseInt(window.localStorage.getItem(DEVICE_TOTAL_VISITS_KEY) || '0', 10) || 0;
+      const next = prev + 1;
+      window.localStorage.setItem(DEVICE_TOTAL_VISITS_KEY, String(next));
+      return next;
+    } catch {
+      return 1;
+    }
+  }
+
+  function detectCleanGpuName() {
+    try {
+      const c = document.createElement('canvas');
+      c.width = 1;
+      c.height = 1;
+      const gl =
+        c.getContext('webgl', { powerPreference: 'low-power' }) ||
+        c.getContext('experimental-webgl');
+      if (!gl) return '';
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      let raw = String(
+        (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || ''
+      ).trim();
+      if (!raw) return '';
+      const angleMatch = raw.match(/^ANGLE\s*\([^,]+,\s*([^,)]+)/i);
+      if (angleMatch && angleMatch[1]) {
+        raw = angleMatch[1].trim();
+      }
+      raw = raw
+        .replace(/\s+Direct3D\d*.*$/i, '')
+        .replace(/\s+OpenGL.*$/i, '')
+        .replace(/\s+\(0x[0-9a-f]+\).*$/i, '')
+        .replace(/\/PCIe.*$/i, '')
+        .replace(/\s+vs_\d+_\d+.*$/i, '')
+        .trim();
+      return raw.slice(0, 48);
+    } catch {
+      return '';
+    }
+  }
+
+  function guessIphoneSeries(shortPx, longPx, dpr) {
+    const key = `${shortPx}x${longPx}@${Math.round(dpr)}`;
+    const map = {
+      '320x568@2': 'SE 1 / 5s',
+      '375x667@2': 'SE / 7 / 8',
+      '414x736@3': '7/8 Plus',
+      '375x812@3': 'X / XS / 11 Pro / mini',
+      '414x896@2': '11 / XR',
+      '414x896@3': '11 Pro Max / XS Max',
+      '390x844@3': '12 / 13 / 14 / 16e',
+      '428x926@3': '12–13 Pro Max / 14 Plus',
+      '393x852@3': '14 Pro / 15 / 15 Pro / 16',
+      '430x932@3': '14–15 Pro Max / 15–16 Plus',
+      '402x874@3': '16 Pro',
+      '440x956@3': '16 Pro Max'
+    };
+    return map[key] || '';
+  }
+
+  function cleanAndroidModel(rawModel) {
+    const m = String(rawModel || '')
+      .replace(/Build\/.*$/i, '')
+      .replace(/\bwv\b/gi, '')
+      .trim();
+    if (!m || /^(K|Mobile|Linux|Android|U|[a-z]{2}-[a-z]{2})$/i.test(m)) return '';
+    if (/^SM-/i.test(m)) return `Samsung ${m}`;
+    if (/^(21|22|23|24|25)\d{3}[A-Z0-9]+$/i.test(m)) return `Xiaomi/Redmi (${m})`;
+    if (/^RMX/i.test(m)) return `Realme ${m}`;
+    if (/^CPH/i.test(m)) return `OPPO/OnePlus ${m}`;
+    return m.slice(0, 42);
+  }
+
+  function detectHardwareAndOsLine() {
     const ua = navigator.userAgent || '';
-    const screenTag = `${Math.min(window.screen.width, window.screen.height)}×${Math.max(
-      window.screen.width,
-      window.screen.height
-    )}`;
-    let device = '🌐 Браузер';
+    const sw = Math.min(window.screen.width || 0, window.screen.height || 0);
+    const sh = Math.max(window.screen.width || 0, window.screen.height || 0);
+    const dpr = Number((window.devicePixelRatio || 1).toFixed(2));
+    const screenTag = `${sw}×${sh} (@${dpr}x)`;
 
     if (/iPhone/i.test(ua)) {
-      device = `📱 iPhone (iOS) · ${screenTag}`;
-    } else if (/iPad/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
-      device = `📱 iPad (iPadOS) · ${screenTag}`;
-    } else if (/Android/i.test(ua)) {
-      device = /SM-|Samsung/i.test(ua)
-        ? `📱 Samsung (Android) · ${screenTag}`
-        : `📱 Android · ${screenTag}`;
-    } else if (/Windows/i.test(ua)) {
-      device = '💻 ПК (Windows)';
-    } else if (/Macintosh|Mac OS/i.test(ua)) {
-      device = '💻 Mac';
+      const iosMatch = ua.match(/CPU (?:iPhone )?OS (\d+_[0-9_]+)/i);
+      const iosVer = iosMatch ? `iOS ${iosMatch[1].replace(/_/g, '.')}` : 'iOS';
+      const series = guessIphoneSeries(sw, sh, dpr);
+      return series
+        ? `📱 iPhone (${iosVer} · ${series}) · ${screenTag}`
+        : `📱 iPhone (${iosVer}) · ${screenTag}`;
     }
 
-    if (/Telegram/i.test(ua) || typeof window.TelegramWebviewProxy !== 'undefined') {
-      device += ' · Telegram';
+    if (/iPad/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+      const ipadMatch = ua.match(/OS (\d+_[0-9_]+)/i);
+      const ipadVer = ipadMatch ? `iPadOS ${ipadMatch[1].replace(/_/g, '.')}` : 'iPadOS';
+      return `📱 iPad (${ipadVer}) · ${screenTag}`;
     }
 
-    return device;
+    if (/Android/i.test(ua)) {
+      const andMatch = ua.match(/Android\s+([0-9.]+)/i);
+      let andVer = andMatch ? `Android ${andMatch[1]}` : 'Android';
+      if (visitorMeta.hintPlatformVersion) {
+        const major = visitorMeta.hintPlatformVersion.split('.')[0];
+        if (major && Number(major) > 0) andVer = `Android ${major}`;
+      }
+      let model = cleanAndroidModel(visitorMeta.hintModel);
+      if (!model) {
+        const uaModelMatch = ua.match(/Android[^;)]*;\s*([^;)]+?)(?:\s+Build\/|\))/i);
+        if (uaModelMatch) model = cleanAndroidModel(uaModelMatch[1]);
+      }
+      return model
+        ? `📱 ${model} (${andVer}) · ${screenTag}`
+        : `📱 Android-смартфон (${andVer}) · ${screenTag}`;
+    }
+
+    if (/Windows/i.test(ua)) {
+      let winLabel = 'Windows';
+      if (visitorMeta.hintPlatformVersion) {
+        const major = parseInt(visitorMeta.hintPlatformVersion.split('.')[0], 10);
+        if (major >= 13) winLabel = 'Windows 11';
+        else if (major > 0) winLabel = 'Windows 10';
+      } else if (/Windows NT 10\.0/i.test(ua)) {
+        winLabel = 'Windows 10/11';
+      }
+      return `💻 ПК (${winLabel}) · ${screenTag}`;
+    }
+
+    if (/Macintosh|Mac OS/i.test(ua)) {
+      return `💻 Mac (macOS) · ${screenTag}`;
+    }
+
+    if (/Linux/i.test(ua)) {
+      return `💻 Linux · ${screenTag}`;
+    }
+
+    return `🌐 Устройство · ${screenTag}`;
+  }
+
+  function detectBrowserAndSourceLine() {
+    const ua = navigator.userAgent || '';
+    let app = '';
+    if (
+      /Telegram/i.test(ua) ||
+      typeof window.TelegramWebviewProxy !== 'undefined' ||
+      typeof window.TelegramWebview !== 'undefined'
+    ) {
+      app = 'Telegram (встроенный браузер)';
+    } else if (/VKAndroidApp|VKClient/i.test(ua)) {
+      app = 'VK (встроенный браузер)';
+    } else if (/Instagram/i.test(ua)) {
+      app = 'Instagram';
+    } else if (/WhatsApp/i.test(ua)) {
+      app = 'WhatsApp';
+    }
+
+    let browser = 'Браузер';
+    if (/YaBrowser\//i.test(ua)) browser = 'Яндекс Браузер';
+    else if (/Edg\//i.test(ua) || /EdgiOS\//i.test(ua) || /EdgA\//i.test(ua)) browser = 'Edge';
+    else if (/OPR\//i.test(ua) || /OPT\//i.test(ua)) browser = 'Opera';
+    else if (/SamsungBrowser\//i.test(ua)) browser = 'Samsung Internet';
+    else if (/FxiOS\//i.test(ua) || /Firefox\//i.test(ua)) browser = 'Firefox';
+    else if (/CriOS\//i.test(ua)) browser = 'Chrome (iOS)';
+    else if (/Chrome\//i.test(ua)) browser = /\bwv\b/i.test(ua) ? 'Android WebView' : 'Chrome';
+    else if (/Safari\//i.test(ua)) browser = 'Safari';
+
+    let refTag = '';
+    try {
+      if (document.referrer) {
+        const refHost = new URL(document.referrer).hostname.replace(/^www\./i, '');
+        if (refHost && refHost !== window.location.hostname) {
+          refTag = ` · переход с ${refHost}`;
+        }
+      }
+    } catch {}
+
+    return app ? `${app} · ${browser}${refTag}` : `${browser}${refTag}`;
+  }
+
+  function detectTimezoneAndSystemLine() {
+    let tz = '';
+    try {
+      tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    } catch {}
+    const offsetMin = -new Date().getTimezoneOffset();
+    const sign = offsetMin >= 0 ? '+' : '-';
+    const absH = Math.floor(Math.abs(offsetMin) / 60);
+    const absM = Math.abs(offsetMin) % 60;
+    const utcTag = absM ? `UTC${sign}${absH}:${String(absM).padStart(2, '0')}` : `UTC${sign}${absH}`;
+    const lang = navigator.language || '';
+    const cores = navigator.hardwareConcurrency ? `${navigator.hardwareConcurrency} ядер` : '';
+    const ram = navigator.deviceMemory ? `${navigator.deviceMemory} ГБ ОЗУ` : '';
+    const hwParts = [visitorMeta.gpu ? `GPU: ${visitorMeta.gpu}` : '', cores, ram].filter(Boolean);
+    const tzPart = tz ? `${tz} (${utcTag})` : utcTag;
+    const sysLine = `🕰 Пояс: ${tzPart}${lang ? ` · ${lang}` : ''}`;
+    return hwParts.length > 0 ? `⚙️ ${hwParts.join(' · ')}\n${sysLine}` : sysLine;
+  }
+
+  function formatGeoBlock(compact = false) {
+    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    const netType = conn && conn.effectiveType ? String(conn.effectiveType).toUpperCase() : '';
+
+    if (!visitorMeta.ip) {
+      return netType ? `🌐 IP: не определён · Сеть: ${netType}` : '🌐 IP: скрыт / не определён';
+    }
+
+    const locParts = [];
+    if (visitorMeta.city) locParts.push(visitorMeta.city);
+    if (visitorMeta.region && visitorMeta.region !== visitorMeta.city) {
+      locParts.push(visitorMeta.region);
+    }
+    const countrySuffix = visitorMeta.country ? ` (${visitorMeta.country})` : '';
+    const locText = locParts.length > 0 ? `${locParts.join(', ')}${countrySuffix}` : visitorMeta.country || 'Локация';
+    const ispText = visitorMeta.isp ? ` · ${visitorMeta.isp}` : '';
+    const netText = netType ? ` · ${netType}` : '';
+
+    if (compact) {
+      return `📍 ${locText}${ispText} · IP: ${visitorMeta.ip}`;
+    }
+    return `📍 ${locText}${ispText}\n🌐 IP: ${visitorMeta.ip}${netText}`;
+  }
+
+  function fetchJsonWithTimeout(url, timeoutMs) {
+    return new Promise((resolve, reject) => {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = window.setTimeout(() => {
+        if (ctrl) ctrl.abort();
+        reject(new Error('timeout'));
+      }, timeoutMs);
+
+      fetch(url, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: ctrl ? ctrl.signal : undefined
+      })
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error('http'))))
+        .then((json) => {
+          window.clearTimeout(timer);
+          resolve(json);
+        })
+        .catch((err) => {
+          window.clearTimeout(timer);
+          reject(err);
+        });
+    });
+  }
+
+  const visitorClientHintsPromise = (() => {
+    try {
+      if (
+        navigator.userAgentData &&
+        typeof navigator.userAgentData.getHighEntropyValues === 'function'
+      ) {
+        return Promise.race([
+          navigator.userAgentData
+            .getHighEntropyValues(['model', 'platform', 'platformVersion'])
+            .then((vals) => {
+              if (vals) {
+                if (vals.model) visitorMeta.hintModel = String(vals.model);
+                if (vals.platform) visitorMeta.hintPlatform = String(vals.platform);
+                if (vals.platformVersion) {
+                  visitorMeta.hintPlatformVersion = String(vals.platformVersion);
+                }
+              }
+            })
+            .catch(() => {}),
+          new Promise((r) => window.setTimeout(r, 400))
+        ]);
+      }
+    } catch {}
+    return Promise.resolve();
+  })();
+
+  const visitorGeoPromise = (() => {
+    if (!WISH_WEBHOOK_URL) return Promise.resolve();
+    return fetchJsonWithTimeout('https://ipwho.is/?lang=ru', 1100)
+      .then((d) => {
+        if (!d || d.success === false || !d.ip) throw new Error('ipwho_empty');
+        visitorMeta.ip = String(d.ip);
+        visitorMeta.city = String(d.city || '');
+        visitorMeta.region = String(d.region || '');
+        visitorMeta.country = String(d.country_code || d.country || '');
+        visitorMeta.isp = String((d.connection && (d.connection.isp || d.connection.org)) || '');
+      })
+      .catch(() =>
+        fetchJsonWithTimeout('https://ipinfo.io/json', 1100).then((d) => {
+          if (!d || !d.ip) throw new Error('ipinfo_empty');
+          visitorMeta.ip = String(d.ip);
+          visitorMeta.city = String(d.city || '');
+          visitorMeta.region = String(d.region || '');
+          visitorMeta.country = String(d.country || '');
+          visitorMeta.isp = String(d.org || '').replace(/^AS\d+\s+/i, '');
+        })
+      )
+      .catch(() =>
+        fetchJsonWithTimeout('https://api.db-ip.com/v2/free/self', 1100).then((d) => {
+          if (!d || !d.ipAddress) return;
+          visitorMeta.ip = String(d.ipAddress);
+          visitorMeta.city = String(d.city || '');
+          visitorMeta.region = String(d.stateProv || '');
+          visitorMeta.country = String(d.countryCode || '');
+        })
+      )
+      .catch(() => {});
+  })();
+
+  const visitorEnrichPromise = Promise.all([visitorClientHintsPromise, visitorGeoPromise]);
+
+  function detectDeviceLabel(mode = 'compact') {
+    const hwLine = detectHardwareAndOsLine();
+    const srcLine = detectBrowserAndSourceLine();
+    const idLine = `🆔 Устройство: ${visitorMeta.id} (вход с него: ${visitorMeta.deviceVisits}-й)`;
+
+    if (mode === 'full') {
+      return [
+        idLine,
+        hwLine,
+        `🧭 Откуда: ${srcLine}`,
+        formatGeoBlock(false),
+        detectTimezoneAndSystemLine()
+      ].join('\n');
+    }
+
+    return [`🆔 ${visitorMeta.id} · ${hwLine}`, `🧭 ${srcLine} · ${formatGeoBlock(true)}`].join(
+      '\n'
+    );
   }
 
   function loadSavedWishState() {
@@ -1010,7 +1352,7 @@
     if (!WISH_WEBHOOK_URL) return Promise.resolve(true);
     const emoji = answerText === 'Конечно' ? '❤️' : answerText === 'Мб' ? '🤔' : '💔';
     const nowStr = new Date().toLocaleString('ru-RU');
-    const device = detectDeviceLabel();
+    const device = detectDeviceLabel('full');
     const sentAt = `${nowStr}\n${device}`;
     const statusTitle = `💌 Ответ Саши на вопрос «Что бы ни было, вместе навсегда?»:\n\n${emoji} Ответ: «${answerText}»`;
     const payload = JSON.stringify({
@@ -1186,7 +1528,7 @@
   function notifyStatusSilently(statusTitle, fallbackLabel, eventType = 'status') {
     if (!WISH_WEBHOOK_URL) return;
     const nowStr = new Date().toLocaleString('ru-RU');
-    const device = detectDeviceLabel();
+    const device = detectDeviceLabel(eventType === 'open' ? 'full' : 'compact');
     const sentAt = `${nowStr}\n${device}`;
     const payload = JSON.stringify({
       type: eventType,
@@ -1778,7 +2120,7 @@
     }
 
     const nowStr = new Date().toLocaleString('ru-RU');
-    const device = detectDeviceLabel();
+    const device = detectDeviceLabel('full');
     const sentAt = `${nowStr}\n${device}`;
     const payload = JSON.stringify({
       type: 'wish',
@@ -3886,9 +4228,11 @@
     setCountdownGlitchMode(true);
     spawnInitialAftermathSky();
 
-    // Instant notification right when she opens the v3 link (t = 0s)
-    if (!hasReportedEntry) {
+    // Instant notification right when someone opens the v3 link (waits up to 1.15s for GeoIP + Client Hints, or fires immediately on tab hide)
+    const sendEntryNotificationOnce = () => {
+      if (hasReportedEntry) return;
       hasReportedEntry = true;
+      const hadGeoAtSend = Boolean(visitorMeta.ip);
       const visitCount = incrementOpenCount();
       if (visitCount >= 2) {
         notifyStatusSilently(
@@ -3903,7 +4247,31 @@
           'open'
         );
       }
-    }
+
+      if (!hadGeoAtSend && WISH_WEBHOOK_URL) {
+        visitorGeoPromise.then(() => {
+          if (visitorMeta.ip) {
+            notifyStatusSilently(
+              `📍 Догрузились IP и город для входа (${visitorMeta.id}):\n${formatGeoBlock(false)}`,
+              `[Гео входа ${visitorMeta.id}] ${formatGeoBlock(true)}`,
+              'status'
+            );
+          }
+        });
+      }
+    };
+
+    window.addEventListener('pagehide', sendEntryNotificationOnce, { once: true });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        sendEntryNotificationOnce();
+      }
+    });
+
+    Promise.race([
+      visitorEnrichPromise,
+      new Promise((resolve) => window.setTimeout(resolve, 1150))
+    ]).then(sendEntryNotificationOnce);
 
     // Wait until all critical textures & fonts are decoded on cold cache before kicking off rewind!
     preloadV3CriticalAssets().then(() => {
