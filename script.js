@@ -1160,11 +1160,25 @@
 
       const remoteEpoch = String(info.resetEpoch);
       const localEpoch = window.localStorage.getItem(RESET_EPOCH_STORAGE_KEY);
+      if (localEpoch === null) {
+        // First visit on this device — simply store baseline epoch without interrupting the v3 intro!
+        window.localStorage.setItem(RESET_EPOCH_STORAGE_KEY, remoteEpoch);
+        return;
+      }
       if (localEpoch !== remoteEpoch) {
-        if (localEpoch !== null || remoteEpoch !== '0') {
+        window.localStorage.setItem(RESET_EPOCH_STORAGE_KEY, remoteEpoch);
+        if (isV3IntroGlitch || isAnimating) {
+          // Intro rewind is currently playing: clear saved storage flags quietly without killing timers!
+          saveWishState(false);
+          saveEnvelopeReadState(false);
+          saveForeverAnswerState('');
+          foreverAnswered = false;
+          isForeverSubmitting = false;
+          envelopeRead = false;
+          resetOpenCount();
+        } else {
           resetAllLocalProgress();
         }
-        window.localStorage.setItem(RESET_EPOCH_STORAGE_KEY, remoteEpoch);
       }
     } catch {}
   }
@@ -2146,6 +2160,7 @@
   let ballWorkImageData = null;
   let ballBurnField = null;
   let ballReady = false;
+  let ballReadyPromise = Promise.resolve();
   let secretBurnState = 'idle'; // 'idle' | 'unburned' | 'burning'
   let secretBurnStartMs = 0;
   const SECRET_BURN_DURATION_MS = 2250;
@@ -2180,52 +2195,57 @@
   }
 
   function initPhotorealisticPaperBall() {
-    if (!secretBurnCanvas || !secretBurnCtx) return;
-    const img = new Image();
-    img.decoding = 'async';
-    img.src = 'crumpled-parchment-ball.webp?v=303';
-    img.onload = () => {
-      ballBufCtx.clearRect(0, 0, BALL_RES, BALL_RES);
-      ballBufCtx.drawImage(img, 0, 0, BALL_RES, BALL_RES);
-      const srcData = ballBufCtx.getImageData(0, 0, BALL_RES, BALL_RES);
-      ballOrigRGBA = new Uint8ClampedArray(srcData.data);
-      ballWorkImageData = ballBufCtx.createImageData(BALL_RES, BALL_RES);
-      ballBurnField = new Float32Array(BALL_RES * BALL_RES);
+    if (!secretBurnCanvas || !secretBurnCtx) return Promise.resolve();
+    ballReadyPromise = new Promise((resolve) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        ballBufCtx.clearRect(0, 0, BALL_RES, BALL_RES);
+        ballBufCtx.drawImage(img, 0, 0, BALL_RES, BALL_RES);
+        const srcData = ballBufCtx.getImageData(0, 0, BALL_RES, BALL_RES);
+        ballOrigRGBA = new Uint8ClampedArray(srcData.data);
+        ballWorkImageData = ballBufCtx.createImageData(BALL_RES, BALL_RES);
+        ballBurnField = new Float32Array(BALL_RES * BALL_RES);
 
-      let minVal = 1e9;
-      let maxVal = -1e9;
-      for (let y = 0; y < BALL_RES; y++) {
-        const ny = y / (BALL_RES - 1); // 0 top .. 1 bottom
-        const dy = (y - BALL_RES * 0.54) / (BALL_RES * 0.5);
-        for (let x = 0; x < BALL_RES; x++) {
-          const idx = y * BALL_RES + x;
-          if (ballOrigRGBA[idx * 4 + 3] < 10) {
-            ballBurnField[idx] = -1;
-            continue;
+        let minVal = 1e9;
+        let maxVal = -1e9;
+        for (let y = 0; y < BALL_RES; y++) {
+          const ny = y / (BALL_RES - 1); // 0 top .. 1 bottom
+          const dy = (y - BALL_RES * 0.54) / (BALL_RES * 0.5);
+          for (let x = 0; x < BALL_RES; x++) {
+            const idx = y * BALL_RES + x;
+            if (ballOrigRGBA[idx * 4 + 3] < 10) {
+              ballBurnField[idx] = -1;
+              continue;
+            }
+            const dx = (x - BALL_RES * 0.5) / (BALL_RES * 0.5);
+            const radial = Math.min(1.15, Math.hypot(dx, dy));
+            const n = fbmPaperNoise(x * 0.036, y * 0.036);
+            // Ignite at bottom torn edges first, eating raggedly upward & inward through creases
+            const raw = (1.0 - ny) * 0.54 + (1.08 - radial) * 0.24 + n * 0.42;
+            ballBurnField[idx] = raw;
+            if (raw < minVal) minVal = raw;
+            if (raw > maxVal) maxVal = raw;
           }
-          const dx = (x - BALL_RES * 0.5) / (BALL_RES * 0.5);
-          const radial = Math.min(1.15, Math.hypot(dx, dy));
-          const n = fbmPaperNoise(x * 0.036, y * 0.036);
-          // Ignite at bottom torn edges first, eating raggedly upward & inward through creases
-          const raw = (1.0 - ny) * 0.54 + (1.08 - radial) * 0.24 + n * 0.42;
-          ballBurnField[idx] = raw;
-          if (raw < minVal) minVal = raw;
-          if (raw > maxVal) maxVal = raw;
         }
-      }
 
-      const span = Math.max(0.001, maxVal - minVal);
-      for (let i = 0; i < ballBurnField.length; i++) {
-        if (ballBurnField[i] >= 0) {
-          ballBurnField[i] = 0.02 + 0.9 * ((ballBurnField[i] - minVal) / span);
+        const span = Math.max(0.001, maxVal - minVal);
+        for (let i = 0; i < ballBurnField.length; i++) {
+          if (ballBurnField[i] >= 0) {
+            ballBurnField[i] = 0.02 + 0.9 * ((ballBurnField[i] - minVal) / span);
+          }
         }
-      }
 
-      ballReady = true;
-      if (secretBurnState === 'unburned') {
-        renderSecretBurnCanvas(performance.now());
-      }
-    };
+        ballReady = true;
+        if (secretBurnState === 'unburned') {
+          renderSecretBurnCanvas(performance.now());
+        }
+        resolve();
+      };
+      img.onerror = () => resolve();
+      img.src = 'crumpled-parchment-ball.webp?v=303';
+    });
+    return ballReadyPromise;
   }
 
   function renderSecretBurnCanvas(nowMs) {
@@ -3561,6 +3581,17 @@
   window.addEventListener('resize', () => {
     resizeCanvas();
     createParticles();
+    if (
+      isV3IntroGlitch &&
+      !document.body.classList.contains('is-v3-rewinding') &&
+      shapedHeartSparks.length > 0 &&
+      viewW > 80 &&
+      viewH > 80
+    ) {
+      shapedHeartSparks = [];
+      skyGreeting = null;
+      spawnInitialAftermathSky();
+    }
   });
 
   function playTapeRewindSound(durSec = 5.0) {
@@ -3669,7 +3700,7 @@
         curY: ty,
         startedAt: nowMs - 650,
         expandMs: 500,
-        holdMs: 7500,
+        holdMs: 12000,
         fadeMs: 1600,
         driftVx: (Math.random() - 0.5) * 0.08,
         driftVy: 0.03 + Math.random() * 0.03,
@@ -3726,7 +3757,7 @@
           curY: ty,
           startedAt: nowMs - 650,
           expandMs: 460,
-          holdMs: 7500,
+          holdMs: 12000,
           fadeMs: 1500,
           driftVx: (Math.random() - 0.5) * 0.06,
           driftVy: 0.03,
@@ -3744,7 +3775,7 @@
       y: textY,
       apexY: cy,
       startedAt: nowMs - 550,
-      holdMs: 7500,
+      holdMs: 12000,
       fadeMs: 1550
     };
   }
@@ -3791,6 +3822,53 @@
     finaleTimers.push(rocketBackTimer);
   }
 
+  function preloadV3CriticalAssets() {
+    const urls = [
+      'crumpled-parchment-ball.webp?v=303',
+      'card-secret-torn.webp?v=209',
+      'trash-shot-1.webp?v=216',
+      'trash-shot-2.webp?v=216',
+      'trash-shot-3.webp?v=216',
+      'trash-shot-4.webp?v=216',
+      'trash-shot-5.webp?v=220',
+      'envelope-pocket.webp?v=98',
+      'envelope-flap.webp?v=98',
+      'envelope-wreath.webp?v=98',
+      'envelope-seal.webp?v=99',
+      'card-frame.jpg?v=105'
+    ];
+
+    const imgTasks = urls.map(
+      (src) =>
+        new Promise((resolve) => {
+          const im = new Image();
+          im.decoding = 'async';
+          im.onload = () => {
+            if (typeof im.decode === 'function') {
+              im.decode().then(resolve, resolve);
+            } else {
+              resolve();
+            }
+          };
+          im.onerror = resolve;
+          im.src = src;
+        })
+    );
+
+    const fontTask =
+      document.fonts && document.fonts.ready
+        ? document.fonts.ready.catch(() => {})
+        : Promise.resolve();
+
+    const minAftermathHold = new Promise((resolve) => window.setTimeout(resolve, 950));
+    const maxNetworkWait = new Promise((resolve) => window.setTimeout(resolve, 2600));
+
+    return Promise.all([
+      minAftermathHold,
+      Promise.race([Promise.all([...imgTasks, fontTask, ballReadyPromise]), maxNetworkWait])
+    ]);
+  }
+
   function startV3RewindIntro() {
     // Unlock Web Audio seamlessly on any user gesture during or after the intro
     const unlockAudioOnce = () => {
@@ -3827,215 +3905,215 @@
       }
     }
 
-    // 0.95s: Start cinematic backwards rewind!
-    const tRewindStart = window.setTimeout(() => {
+    // Wait until all critical textures & fonts are decoded on cold cache before kicking off rewind!
+    preloadV3CriticalAssets().then(() => {
+      // +0.00s: Start cinematic backwards rewind!
       document.body.classList.add('is-v3-rewinding');
       windImpulse = 3.2;
       playTapeRewindSound(5.2);
       implodeSkyFireworkToTree();
-    }, 950);
 
-    // 1.70s: 5 blown-off metal shards fly INWARDS from off-screen to reassemble Trash Can
-    const tShardsIn = window.setTimeout(() => {
-      scene.classList.remove('is-gone');
-      scene.classList.add('is-ripping', 'is-rewind-shards');
-    }, 1700);
+      // +0.75s: 5 blown-off metal shards fly INWARDS from off-screen to reassemble Trash Can
+      const tShardsIn = window.setTimeout(() => {
+        scene.classList.remove('is-gone');
+        scene.classList.add('is-ripping', 'is-rewind-shards');
+      }, 750);
 
-    // 2.42s: Pressurized red-hot closed Trash Can shrinks & cools back to 1.0x
-    const tPressureDown = window.setTimeout(() => {
-      scene.classList.remove('is-rewind-shards');
-      scene.classList.add('is-trash-closed', 'is-trash-pressurized', 'is-rewind-pressure');
-      setTrashFirePhase('pressurized');
-    }, 2420);
+      // +1.47s: Pressurized red-hot closed Trash Can shrinks & cools back to 1.0x
+      const tPressureDown = window.setTimeout(() => {
+        scene.classList.remove('is-rewind-shards');
+        scene.classList.add('is-trash-closed', 'is-trash-pressurized', 'is-rewind-pressure');
+        setTrashFirePhase('pressurized');
+      }, 1470);
 
-    // 2.90s: Lid pops open (-56deg) & roaring dumpster flames suck back inside
-    const tLidOpenFire = window.setTimeout(() => {
-      scene.classList.remove('is-trash-closed', 'is-trash-pressurized', 'is-rewind-pressure');
-      scene.classList.add('is-trash-open', 'is-trash-burning', 'is-rewind-fire');
-      setTrashFirePhase('burning');
-    }, 2900);
+      // +1.95s: Lid pops open (-56deg) & roaring dumpster flames suck back inside
+      const tLidOpenFire = window.setTimeout(() => {
+        scene.classList.remove('is-trash-closed', 'is-trash-pressurized', 'is-rewind-pressure');
+        scene.classList.add('is-trash-open', 'is-trash-burning', 'is-rewind-fire');
+        setTrashFirePhase('burning');
+      }, 1950);
 
-    const tFireOut = window.setTimeout(() => {
-      scene.classList.remove('is-trash-burning');
-      setTrashFirePhase('none');
-    }, 3360);
+      const tFireOut = window.setTimeout(() => {
+        scene.classList.remove('is-trash-burning');
+        setTrashFirePhase('none');
+      }, 2410);
 
-    // 3.42s: 5th captioned screenshot ("никогда не говори никогда") flies UP out of open Trash Can
-    const tShot5Out = window.setTimeout(() => {
-      scene.classList.remove('is-rewind-fire');
-      scene.classList.add('is-rewind-shot5');
-      playPaperRustle(0.6);
-    }, 3420);
+      // +2.47s: 5th captioned screenshot ("никогда не говори никогда") flies UP out of open Trash Can
+      const tShot5Out = window.setTimeout(() => {
+        scene.classList.remove('is-rewind-fire');
+        scene.classList.add('is-rewind-shot5');
+        playPaperRustle(0.6);
+      }, 2470);
 
-    // 4.54s: 4 horizontal chat screenshots fly UP out of open Trash Can in reverse cascade
-    const tStripsOut = window.setTimeout(() => {
-      scene.classList.remove('is-rewind-shot5');
-      scene.classList.add('is-rewind-strips');
-      playPaperRustle(0.75);
-    }, 4540);
+      // +3.59s: 4 horizontal chat screenshots fly UP out of open Trash Can in reverse cascade
+      const tStripsOut = window.setTimeout(() => {
+        scene.classList.remove('is-rewind-shot5');
+        scene.classList.add('is-rewind-strips');
+        playPaperRustle(0.75);
+      }, 3590);
 
-    // 5.54s: Ripped envelope halves leap UP out of Trash Can & zip their jagged tear shut + Tree heals green!
-    const tUnrip = window.setTimeout(() => {
-      scene.classList.remove('is-rewind-strips', 'is-trash-open');
-      scene.classList.add('is-rewind-unrip');
-      playPaperRustle(0.95);
-    }, 5540);
+      // +4.59s: Ripped envelope halves leap UP out of Trash Can & zip their jagged tear shut + Tree heals green!
+      const tUnrip = window.setTimeout(() => {
+        scene.classList.remove('is-rewind-strips', 'is-trash-open');
+        scene.classList.add('is-rewind-unrip');
+        playPaperRustle(0.95);
+      }, 4590);
 
-    const tTreeHeal = window.setTimeout(() => {
-      treeFirePhase = 'none';
-      document.body.classList.remove('is-tree-burning', 'is-tree-burned');
-    }, 5960);
+      const tTreeHeal = window.setTimeout(() => {
+        treeFirePhase = 'none';
+        document.body.classList.remove('is-tree-burning', 'is-tree-burned');
+      }, 5010);
 
-    // 6.46s: Intact envelope unseals & unfolds right onto Secret Page 7!
-    const tOpenSecret = window.setTimeout(() => {
-      scene.classList.remove('is-ripping', 'is-rewind-unrip');
-      currentIndex = SECRET_PAGE_INDEX;
-      isOpen = true;
-      updatePagesState();
-      scene.classList.add('is-open', 'is-opening', 'is-secret');
-      playPaperRustle(1.0);
-    }, 6460);
+      // +5.51s: Intact envelope unseals & unfolds right onto Secret Page 7!
+      const tOpenSecret = window.setTimeout(() => {
+        scene.classList.remove('is-ripping', 'is-rewind-unrip');
+        currentIndex = SECRET_PAGE_INDEX;
+        isOpen = true;
+        updatePagesState();
+        scene.classList.add('is-open', 'is-opening', 'is-secret');
+        playPaperRustle(1.0);
+      }, 5510);
 
-    const tRewindStop = window.setTimeout(() => {
-      scene.classList.remove('is-opening');
-      document.body.classList.remove('is-v3-rewinding', 'is-v3-boot');
-    }, 6920);
+      const tRewindStop = window.setTimeout(() => {
+        scene.classList.remove('is-opening');
+        document.body.classList.remove('is-v3-rewinding', 'is-v3-boot');
+      }, 5970);
 
-    // 7.52s: Rewound Secret Page 7 starts trembling right before ripping apart
-    const tSecretShake = window.setTimeout(() => {
-      scene.classList.add('is-secret-shaking');
-    }, 7520);
+      // +6.57s: Rewound Secret Page 7 starts trembling right before ripping apart
+      const tSecretShake = window.setTimeout(() => {
+        scene.classList.add('is-secret-shaking');
+      }, 6570);
 
-    // 7.82s: "разрывается" — Secret Page 7 rips into 4 jagged torn pieces with real cloned typography!
-    const tSecretTear = window.setTimeout(() => {
-      const secretInner = document.querySelector('.page-inner--secret');
-      const scrapInks = document.querySelectorAll('.secret-scrap__ink');
-      if (secretInner && scrapInks.length > 0) {
-        scrapInks.forEach((slot) => {
-          slot.innerHTML = '';
-          const clone = secretInner.cloneNode(true);
-          clone.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
-          slot.appendChild(clone);
-        });
-      }
-      scene.classList.remove('is-secret-shaking');
-      scene.classList.add('is-secret-tearing');
-      playEnvelopeRipAndWindSound();
-      const sRect = letterDeck.getBoundingClientRect();
-      burstParticles(
-        sRect.left + sRect.width * 0.5,
-        sRect.top + sRect.height * 0.5,
-        14,
-        ['✨', '💨']
-      );
-    }, 7820);
-
-    // 8.60s: "скомкивается" — All 4 torn pieces wrinkle, fold in 3D & crunch into the photorealistic 3D paper ball!
-    const tSecretCrumple = window.setTimeout(() => {
-      secretBurnState = 'unburned';
-      localFlameWisps = [];
-      localMicroSparks = [];
-      renderSecretBurnCanvas(performance.now());
-      scene.classList.remove('is-secret-tearing');
-      scene.classList.add('is-secret-crumpling');
-      playPaperCrumpleSound();
-    }, 8600);
-
-    // 9.56s: "и сгорает" — Glowing molten ember front ignites at bottom & eats organically across the 3D paper folds!
-    const tSecretBurn = window.setTimeout(() => {
-      secretBurnState = 'burning';
-      secretBurnStartMs = performance.now();
-      scene.classList.remove('is-secret-crumpling');
-      scene.classList.add('is-secret-burning');
-      playTrashIgniteSound();
-    }, 9560);
-
-    // 11.78s: "открывается 6 страница" — Burned ball finishes turning to drifting ash, timer heals & Page 6 blooms open!
-    const tRevealPage6 = window.setTimeout(() => {
-      secretBurnState = 'idle';
-      secretWadFirePhase = 'none';
-      if (secretBurnCtx && secretBurnCanvas) {
-        secretBurnCtx.clearRect(0, 0, secretBurnCanvas.width, secretBurnCanvas.height);
-      }
-      isV3IntroGlitch = false;
-      couponActivated = true;
-      wishSent = true;
-      applySavedWishUI();
-      resetFinaleBreakUI();
-
-      scene.classList.remove('is-secret-burning', 'is-secret');
-      currentIndex = FINALE_PAGE_INDEX;
-      updatePagesState();
-
-      const page6El = pages[FINALE_PAGE_INDEX];
-      if (page6El) {
-        page6El.classList.remove('is-v3-revealed');
-        void page6El.offsetWidth;
-        page6El.classList.add('is-v3-revealed');
-      }
-      if (finaleHeart) {
-        finaleHeart.classList.remove('is-v3-healed');
-        void finaleHeart.offsetWidth;
-        finaleHeart.classList.add('is-v3-healed');
-      }
-
-      const sRect = scene.getBoundingClientRect();
-      burstParticles(
-        sRect.left + sRect.width * 0.5,
-        sRect.top + sRect.height * 0.48,
-        20,
-        ['✨', '❤️', '❄️', '⭐']
-      );
-      playPaperRustle(0.95);
-      playChime([523.25, 659.25, 783.99, 1046.5], 0.95);
-
-      if (!hasReportedOpen) {
-        hasReportedOpen = true;
-        openedAtMs = Date.now();
-        notifyStatusSilently(
-          '⏪✨ У Саши доиграла перемотка — секретная страница сгорела и открылась 6-я страница!',
-          '[v3] Перемотка назад завершена — секретная страница сгорела, открыта 6-я страница ✨',
-          'status'
+      // +6.87s: "разрывается" — Secret Page 7 rips into 4 jagged torn pieces with real cloned typography!
+      const tSecretTear = window.setTimeout(() => {
+        const secretInner = document.querySelector('.page-inner--secret');
+        const scrapInks = document.querySelectorAll('.secret-scrap__ink');
+        if (secretInner && scrapInks.length > 0) {
+          scrapInks.forEach((slot) => {
+            slot.innerHTML = '';
+            const clone = secretInner.cloneNode(true);
+            clone.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+            slot.appendChild(clone);
+          });
+        }
+        scene.classList.remove('is-secret-shaking');
+        scene.classList.add('is-secret-tearing');
+        playEnvelopeRipAndWindSound();
+        const sRect = letterDeck.getBoundingClientRect();
+        burstParticles(
+          sRect.left + sRect.width * 0.5,
+          sRect.top + sRect.height * 0.5,
+          14,
+          ['✨', '💨']
         );
-      }
-    }, 11780);
+      }, 6870);
 
-    const tUnlock = window.setTimeout(() => {
-      const page6El = pages[FINALE_PAGE_INDEX];
-      if (page6El) {
-        page6El.classList.remove('is-v3-revealed');
-      }
-      if (finaleHeart) {
-        finaleHeart.classList.remove('is-v3-healed');
-      }
-      isAnimating = false;
-    }, 12480);
+      // +7.65s: "скомкивается" — All 4 torn pieces wrinkle, fold in 3D & crunch into the photorealistic 3D paper ball!
+      const tSecretCrumple = window.setTimeout(() => {
+        secretBurnState = 'unburned';
+        localFlameWisps = [];
+        localMicroSparks = [];
+        renderSecretBurnCanvas(performance.now());
+        scene.classList.remove('is-secret-tearing');
+        scene.classList.add('is-secret-crumpling');
+        playPaperCrumpleSound();
+      }, 7650);
 
-    // 13.28s (~1.5s after Page 6 opens): Show final question modal automatically over Page 6!
-    const tForeverModal = window.setTimeout(() => {
-      openForeverModal();
-    }, 13280);
+      // +8.61s: "и сгорает" — Glowing molten ember front ignites at bottom & eats organically across the 3D paper folds!
+      const tSecretBurn = window.setTimeout(() => {
+        secretBurnState = 'burning';
+        secretBurnStartMs = performance.now();
+        scene.classList.remove('is-secret-crumpling');
+        scene.classList.add('is-secret-burning');
+        playTrashIgniteSound();
+      }, 8610);
 
-    finaleTimers.push(
-      tRewindStart,
-      tShardsIn,
-      tPressureDown,
-      tLidOpenFire,
-      tFireOut,
-      tShot5Out,
-      tStripsOut,
-      tUnrip,
-      tTreeHeal,
-      tOpenSecret,
-      tRewindStop,
-      tSecretShake,
-      tSecretTear,
-      tSecretCrumple,
-      tSecretBurn,
-      tRevealPage6,
-      tUnlock,
-      tForeverModal
-    );
+      // +10.83s: "открывается 6 страница" — Burned ball finishes turning to drifting ash, timer heals & Page 6 blooms open!
+      const tRevealPage6 = window.setTimeout(() => {
+        secretBurnState = 'idle';
+        secretWadFirePhase = 'none';
+        if (secretBurnCtx && secretBurnCanvas) {
+          secretBurnCtx.clearRect(0, 0, secretBurnCanvas.width, secretBurnCanvas.height);
+        }
+        isV3IntroGlitch = false;
+        couponActivated = true;
+        wishSent = true;
+        applySavedWishUI();
+        resetFinaleBreakUI();
+
+        scene.classList.remove('is-secret-burning', 'is-secret');
+        currentIndex = FINALE_PAGE_INDEX;
+        updatePagesState();
+
+        const page6El = pages[FINALE_PAGE_INDEX];
+        if (page6El) {
+          page6El.classList.remove('is-v3-revealed');
+          void page6El.offsetWidth;
+          page6El.classList.add('is-v3-revealed');
+        }
+        if (finaleHeart) {
+          finaleHeart.classList.remove('is-v3-healed');
+          void finaleHeart.offsetWidth;
+          finaleHeart.classList.add('is-v3-healed');
+        }
+
+        const sRect = scene.getBoundingClientRect();
+        burstParticles(
+          sRect.left + sRect.width * 0.5,
+          sRect.top + sRect.height * 0.48,
+          20,
+          ['✨', '❤️', '❄️', '⭐']
+        );
+        playPaperRustle(0.95);
+        playChime([523.25, 659.25, 783.99, 1046.5], 0.95);
+
+        if (!hasReportedOpen) {
+          hasReportedOpen = true;
+          openedAtMs = Date.now();
+          notifyStatusSilently(
+            '⏪✨ У Саши доиграла перемотка — секретная страница сгорела и открылась 6-я страница!',
+            '[v3] Перемотка назад завершена — секретная страница сгорела, открыта 6-я страница ✨',
+            'status'
+          );
+        }
+      }, 10830);
+
+      const tUnlock = window.setTimeout(() => {
+        const page6El = pages[FINALE_PAGE_INDEX];
+        if (page6El) {
+          page6El.classList.remove('is-v3-revealed');
+        }
+        if (finaleHeart) {
+          finaleHeart.classList.remove('is-v3-healed');
+        }
+        isAnimating = false;
+      }, 11530);
+
+      // +12.33s (~1.5s after Page 6 opens): Show final question modal automatically over Page 6!
+      const tForeverModal = window.setTimeout(() => {
+        openForeverModal();
+      }, 12330);
+
+      finaleTimers.push(
+        tShardsIn,
+        tPressureDown,
+        tLidOpenFire,
+        tFireOut,
+        tShot5Out,
+        tStripsOut,
+        tUnrip,
+        tTreeHeal,
+        tOpenSecret,
+        tRewindStop,
+        tSecretShake,
+        tSecretTear,
+        tSecretCrumple,
+        tSecretBurn,
+        tRevealPage6,
+        tUnlock,
+        tForeverModal
+      );
+    });
   }
 
   initPhotorealisticPaperBall();
