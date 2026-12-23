@@ -56,6 +56,7 @@
   let couponActivated = false;
   let wishSent = IS_SILENT_PREVIEW ? false : loadSavedWishState();
   let envelopeRead = IS_SILENT_PREVIEW ? false : loadSavedEnvelopeReadState();
+  let hasReportedEntry = false;
   let hasReportedOpen = false;
   let hasReportedFinale = false;
   let hasReportedBreak = false;
@@ -1085,6 +1086,7 @@
     wishSent = false;
     envelopeRead = false;
     if (!isOpen) {
+      hasReportedEntry = false;
       hasReportedOpen = false;
       openedAtMs = 0;
     } else if (!openedAtMs) {
@@ -1184,6 +1186,7 @@
     fetch(WISH_WEBHOOK_URL, {
       method: 'POST',
       mode: 'no-cors',
+      keepalive: true,
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: payload
     }).catch(() => {});
@@ -3560,213 +3563,6 @@
     createParticles();
   });
 
-  function initContentProtection() {
-    const privacyShield = document.getElementById('privacy-shield');
-    const isEmbeddedPreview = window.self !== window.top;
-    let privacyUnlockTimer = 0;
-    let lockedAtMs = 0;
-
-    const releasePrivacyShield = () => {
-      if (document.hidden) return;
-      window.clearTimeout(privacyUnlockTimer);
-      privacyUnlockTimer = 0;
-      document.body.classList.remove('is-privacy-locked');
-      if (privacyShield) {
-        privacyShield.setAttribute('aria-hidden', 'true');
-      }
-    };
-
-    const engagePrivacyShield = (autoUnlockMs = 0, wipeClipboard = false) => {
-      window.clearTimeout(privacyUnlockTimer);
-      privacyUnlockTimer = 0;
-      lockedAtMs = Date.now();
-      document.body.classList.add('is-privacy-locked');
-      if (privacyShield) {
-        privacyShield.setAttribute('aria-hidden', 'false');
-      }
-      if (
-        wipeClipboard &&
-        navigator.clipboard &&
-        typeof navigator.clipboard.writeText === 'function'
-      ) {
-        navigator.clipboard.writeText('').catch(() => {});
-      }
-      if (autoUnlockMs > 0) {
-        privacyUnlockTimer = window.setTimeout(releasePrivacyShield, autoUnlockMs);
-      }
-    };
-
-    if (privacyShield) {
-      const handleDismiss = (e) => {
-        e.stopPropagation();
-        if (Date.now() - lockedAtMs > 180) {
-          releasePrivacyShield();
-        }
-      };
-      privacyShield.addEventListener('pointerdown', handleDismiss);
-      privacyShield.addEventListener('click', handleDismiss);
-    }
-
-    // Block right-click / long-press context menu & image dragging
-    document.addEventListener('contextmenu', (e) => e.preventDefault(), true);
-    document.addEventListener('dragstart', (e) => e.preventDefault(), true);
-
-    // Block text selection everywhere except the Page 5 wish input
-    document.addEventListener(
-      'selectstart',
-      (e) => {
-        if (!(e.target instanceof Element && e.target.closest('textarea, input'))) {
-          e.preventDefault();
-        }
-      },
-      true
-    );
-
-    document.addEventListener('selectionchange', () => {
-      const active = document.activeElement;
-      if (active instanceof Element && active.matches('textarea, input')) {
-        return;
-      }
-      const sel = window.getSelection ? window.getSelection() : null;
-      if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
-        sel.removeAllRanges();
-      }
-    });
-
-    // Block clipboard copy / cut across the entire greeting card
-    const blockClipboardRead = (e) => {
-      e.preventDefault();
-      if (e.clipboardData) {
-        e.clipboardData.setData('text/plain', '');
-      }
-    };
-    document.addEventListener('copy', blockClipboardRead, true);
-    document.addEventListener('cut', blockClipboardRead, true);
-
-    // Instant blackout on print / PDF export
-    window.addEventListener('beforeprint', () => engagePrivacyShield(2400, false));
-
-    // Block screenshot keys, snipping hotkeys, copy/save/print/source & DevTools shortcuts
-    window.addEventListener(
-      'keydown',
-      (e) => {
-        const key = e.key || '';
-        const lower = key.toLowerCase();
-        const code = e.code || '';
-        const isEditable =
-          e.target instanceof Element && Boolean(e.target.closest('textarea, input'));
-
-        // PrintScreen
-        if (key === 'PrintScreen' || code === 'PrintScreen' || e.keyCode === 44) {
-          e.preventDefault();
-          engagePrivacyShield(2400, true);
-          return;
-        }
-
-        // macOS Cmd+Shift+3/4/5/6 screenshot & recording hotkeys
-        if (e.metaKey && e.shiftKey && ['3', '4', '5', '6'].includes(key)) {
-          e.preventDefault();
-          engagePrivacyShield(2600, true);
-          return;
-        }
-
-        // Windows / browser snipping hotkeys (Win+Shift+S / Ctrl+Shift+S)
-        if ((e.metaKey || e.ctrlKey) && e.shiftKey && lower === 's') {
-          e.preventDefault();
-          engagePrivacyShield(2600, true);
-          return;
-        }
-
-        // Print (Ctrl/Cmd + P)
-        if ((e.ctrlKey || e.metaKey) && lower === 'p') {
-          e.preventDefault();
-          engagePrivacyShield(2200, false);
-          return;
-        }
-
-        // Copy / Cut / Save / View-Source / Select-All
-        if (
-          (e.ctrlKey || e.metaKey) &&
-          !e.altKey &&
-          ['c', 'x', 's', 'u', 'a'].includes(lower)
-        ) {
-          if (lower === 'a' && isEditable) {
-            return;
-          }
-          e.preventDefault();
-          return;
-        }
-
-        // DevTools (F12, Ctrl/Cmd+Shift+I/J/C)
-        if (
-          key === 'F12' ||
-          ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].includes(lower))
-        ) {
-          e.preventDefault();
-        }
-      },
-      true
-    );
-
-    // Many OSes emit PrintScreen only on keyup — wipe clipboard & flash privacy blackout
-    window.addEventListener(
-      'keyup',
-      (e) => {
-        if (e.key === 'PrintScreen' || e.code === 'PrintScreen' || e.keyCode === 44) {
-          e.preventDefault();
-          engagePrivacyShield(2400, true);
-        }
-      },
-      true
-    );
-
-    // Android 3-finger screenshot gesture detection
-    window.addEventListener(
-      'touchstart',
-      (e) => {
-        if (e.touches && e.touches.length >= 3) {
-          engagePrivacyShield(2200, false);
-        }
-      },
-      { capture: true, passive: true }
-    );
-
-    // Instant blackout when switching apps / opening mobile switcher or Control Center
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        engagePrivacyShield(0, false);
-      } else {
-        window.clearTimeout(privacyUnlockTimer);
-        privacyUnlockTimer = window.setTimeout(releasePrivacyShield, 340);
-      }
-    });
-
-    window.addEventListener('pagehide', () => engagePrivacyShield(0, false));
-
-    if (!isEmbeddedPreview) {
-      window.addEventListener('blur', () => {
-        engagePrivacyShield(0, false);
-      });
-      window.addEventListener('focus', () => {
-        window.clearTimeout(privacyUnlockTimer);
-        privacyUnlockTimer = window.setTimeout(releasePrivacyShield, 240);
-      });
-    }
-
-    // Block Web Screen-Capture API if invoked by scripts/extensions
-    if (
-      navigator.mediaDevices &&
-      typeof navigator.mediaDevices.getDisplayMedia === 'function'
-    ) {
-      navigator.mediaDevices.getDisplayMedia = () => {
-        engagePrivacyShield(2400, false);
-        return Promise.reject(
-          new DOMException('Screen capture is disabled on this page', 'NotAllowedError')
-        );
-      };
-    }
-  }
-
   function playTapeRewindSound(durSec = 5.0) {
     if (!soundEnabled) return;
     const aCtx = getAudioContext();
@@ -4012,6 +3808,25 @@
     setCountdownGlitchMode(true);
     spawnInitialAftermathSky();
 
+    // Instant notification right when she opens the v3 link (t = 0s)
+    if (!hasReportedEntry) {
+      hasReportedEntry = true;
+      const visitCount = incrementOpenCount();
+      if (visitCount >= 2) {
+        notifyStatusSilently(
+          `👀 Саша снова открыла ссылку 3-й версии (уже ${visitCount}-й раз — пошла перемотка назад)!`,
+          `[Вход v3] Саша снова зашла по ссылке (уже ${visitCount}-й раз)! 👀`,
+          'open'
+        );
+      } else {
+        notifyStatusSilently(
+          '👀 Саша только что зашла по ссылке в 3-ю версию открытки (пошла перемотка назад)!',
+          '[Вход v3] Саша только что зашла по ссылке в 3-ю версию! 👀',
+          'open'
+        );
+      }
+    }
+
     // 0.95s: Start cinematic backwards rewind!
     const tRewindStart = window.setTimeout(() => {
       document.body.classList.add('is-v3-rewinding');
@@ -4178,9 +3993,9 @@
         hasReportedOpen = true;
         openedAtMs = Date.now();
         notifyStatusSilently(
-          '⏪✨ Саша открыла 3-ю версию — всё перемоталось назад, секретная страница скомкалась и сгорела, открылась 6-я страница!',
+          '⏪✨ У Саши доиграла перемотка — секретная страница сгорела и открылась 6-я страница!',
           '[v3] Перемотка назад завершена — секретная страница сгорела, открыта 6-я страница ✨',
-          'open'
+          'status'
         );
       }
     }, 11780);
@@ -4225,7 +4040,6 @@
 
   initPhotorealisticPaperBall();
   initForeverModal();
-  initContentProtection();
   initNewYearCountdown();
   applySavedWishUI();
   applyEnvelopePostreadUI();
