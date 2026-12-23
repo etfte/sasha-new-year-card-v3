@@ -984,7 +984,7 @@
   }
 
   function openForeverModal() {
-    if (!foreverModal || foreverAnswered) return;
+    if (!foreverModal || foreverAnswered || !isOpen || isAnimating) return;
     isForeverSubmitting = false;
     foreverButtons.forEach((btn) => {
       btn.disabled = false;
@@ -1239,6 +1239,14 @@
   function closeEnvelope() {
     if (!isOpen || isAnimating) return;
     isAnimating = true;
+
+    pages.forEach((p) => p.classList.remove('is-v3-revealed'));
+    if (finaleHeart) {
+      finaleHeart.classList.remove('is-v3-healed');
+    }
+    if (foreverModal && foreverModal.classList.contains('is-visible')) {
+      closeForeverModal();
+    }
 
     const finishedReading = currentIndex >= FINALE_PAGE_INDEX || (couponActivated && wishSent);
     if (finishedReading) {
@@ -1947,14 +1955,7 @@
       e.preventDefault();
       goToPage(currentIndex - 1);
     } else if (e.key === 'Escape') {
-      if (currentIndex === FINALE_PAGE_INDEX) {
-        if (!finaleBroken) {
-          triggerFinaleHeartbreak();
-        }
-        return;
-      }
-      if (currentIndex === SECRET_PAGE_INDEX) {
-        closeAndRipEnvelope();
+      if (foreverModal && foreverModal.classList.contains('is-visible')) {
         return;
       }
       closeEnvelope();
@@ -4185,8 +4186,15 @@
     }, 11780);
 
     const tUnlock = window.setTimeout(() => {
+      const page6El = pages[FINALE_PAGE_INDEX];
+      if (page6El) {
+        page6El.classList.remove('is-v3-revealed');
+      }
+      if (finaleHeart) {
+        finaleHeart.classList.remove('is-v3-healed');
+      }
       isAnimating = false;
-    }, 12440);
+    }, 12480);
 
     // 13.28s (~1.5s after Page 6 opens): Show final question modal automatically over Page 6!
     const tForeverModal = window.setTimeout(() => {

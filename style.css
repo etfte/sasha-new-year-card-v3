@@ -4733,8 +4733,13 @@ body.is-v3-rewinding .stage::after {
 }
 
 /* Warm Page 6 Reveal & Heart Heal after Secret Page Burns Away */
-.letter-page[data-page="5"].is-v3-revealed {
-  animation: page6WarmReveal 0.66s cubic-bezier(0.22, 1, 0.36, 1) both;
+.envelope-scene.is-open .letter-page[data-page="5"].is-active.is-v3-revealed {
+  animation: page6WarmReveal 0.66s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.envelope-scene.is-closing .letter-page.is-v3-revealed,
+.envelope-scene:not(.is-open) .letter-page.is-v3-revealed {
+  animation: none !important;
 }
 
 @keyframes page6WarmReveal {
