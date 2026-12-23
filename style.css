@@ -4759,3 +4759,237 @@ body.is-v3-rewinding .stage::after {
   48% { transform: scale(1.22); filter: drop-shadow(0 0 26px rgba(235, 62, 86, 0.85)); }
   100% { transform: scale(1); }
 }
+
+/* ==========================================================================
+   V3 Final Question Modal ("Что бы ни было, вместе навсегда?")
+   ========================================================================== */
+.forever-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 960;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.36s ease,
+    visibility 0s linear 0.36s;
+}
+
+.forever-modal.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity 0.42s ease,
+    visibility 0s linear 0s;
+}
+
+.forever-modal__backdrop {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(10, 18, 38, 0.56) 0%,
+    rgba(3, 7, 18, 0.78) 100%
+  );
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+}
+
+.forever-modal__card {
+  position: relative;
+  z-index: 1;
+  width: min(344px, calc(100vw - 34px));
+  padding: 22px 22px 20px;
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse 90% 70% at 50% 0%, rgba(255, 252, 244, 0.92) 0%, transparent 72%),
+    linear-gradient(180deg, #faf1de 0%, #f0ddc0 100%);
+  border: 1.5px solid #c59136;
+  box-shadow:
+    inset 0 0 0 3.5px rgba(255, 251, 242, 0.84),
+    inset 0 0 0 4.8px rgba(195, 144, 53, 0.36),
+    0 24px 56px rgba(2, 6, 16, 0.82),
+    0 0 36px rgba(242, 198, 108, 0.24);
+  text-align: center;
+  color: #2c1d13;
+  transform: translate3d(0, 16px, 0) scale(0.93);
+  transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.forever-modal.is-visible .forever-modal__card {
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.forever-modal.is-closing {
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.34s ease,
+    visibility 0s linear 0.34s;
+}
+
+.forever-modal.is-closing .forever-modal__card {
+  transform: translate3d(0, 10px, 0) scale(0.95);
+  transition: transform 0.34s cubic-bezier(0.32, 0, 0.67, 0);
+}
+
+.forever-modal__ornament {
+  width: 148px;
+  height: 18px;
+  margin: 0 auto 10px;
+}
+
+.forever-modal__ornament svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.forever-modal__title {
+  margin: 0 0 8px;
+  font-family: 'Alice', 'Cormorant Garamond', Georgia, serif;
+  font-size: 19px;
+  font-weight: 400;
+  line-height: 1.28;
+  color: #8b1820;
+}
+
+.forever-modal__text {
+  margin: 0;
+  font-family: 'Philosopher', 'Cormorant Garamond', Georgia, serif;
+  font-size: 14.8px;
+  font-weight: 400;
+  line-height: 1.42;
+  color: #3a2719;
+}
+
+.forever-modal__divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 12px auto 11px;
+  width: 78%;
+}
+
+.forever-modal__divider-line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(186, 134, 46, 0.65) 50%,
+    transparent 100%
+  );
+}
+
+.forever-modal__divider-star {
+  font-size: 10px;
+  line-height: 1;
+  color: #b78022;
+}
+
+.forever-modal__question {
+  margin: 0 0 16px;
+  font-family: 'Alice', 'Cormorant Garamond', Georgia, serif;
+  font-size: 18.2px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: #7c141c;
+}
+
+.forever-modal__actions {
+  display: grid;
+  grid-template-columns: 1.25fr 0.9fr 0.9fr;
+  gap: 8px;
+  width: 100%;
+}
+
+.forever-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  padding: 10px 10px;
+  border-radius: 999px;
+  font-family: 'Philosopher', 'Cormorant Garamond', Georgia, serif;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  outline: none;
+  touch-action: manipulation;
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.2s ease,
+    filter 0.2s ease,
+    background 0.2s ease;
+}
+
+.forever-btn:active {
+  transform: scale(0.96);
+}
+
+.forever-btn--yes {
+  background: linear-gradient(180deg, #b8232e 0%, #89131c 100%);
+  color: #fff6e5;
+  border: 1.4px solid #d7a54a;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 188, 0.38),
+    0 5px 14px rgba(136, 18, 28, 0.34);
+}
+
+.forever-btn--yes:hover {
+  filter: brightness(1.07);
+}
+
+.forever-btn--maybe {
+  background: linear-gradient(180deg, #fdf6e7 0%, #ecd7af 100%);
+  color: #5c3b14;
+  border: 1.4px solid #c39035;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 4px 11px rgba(96, 64, 18, 0.15);
+}
+
+.forever-btn--maybe:hover {
+  filter: brightness(1.03);
+}
+
+.forever-btn--no {
+  background: linear-gradient(180deg, rgba(248, 238, 218, 0.72) 0%, rgba(232, 214, 182, 0.72) 100%);
+  color: #6d5542;
+  border: 1.3px solid rgba(168, 128, 64, 0.56);
+  box-shadow: inset 0 1px 0 rgba(255, 252, 245, 0.65);
+}
+
+.forever-btn--no:hover {
+  filter: brightness(1.02);
+}
+
+.forever-btn.is-selected {
+  transform: scale(1.04);
+  box-shadow:
+    0 0 0 2px rgba(255, 244, 214, 0.9),
+    0 6px 18px rgba(183, 128, 34, 0.38);
+}
+
+body.is-privacy-locked .forever-modal {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  filter: blur(36px) !important;
+  transition: none !important;
+}
+
+@media print {
+  .forever-modal {
+    display: none !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+  }
+}

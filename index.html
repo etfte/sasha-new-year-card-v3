@@ -14,7 +14,7 @@
     href="https://fonts.googleapis.com/css2?family=Alice&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,600&family=Great+Vibes&family=Marck+Script&family=Montserrat:wght@500;600;700&family=Philosopher:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,500;0,600;1,500&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=303" />
+  <link rel="stylesheet" href="style.css?v=304" />
   <link rel="preload" as="image" href="envelope-pocket.webp?v=98" />
   <link rel="preload" as="image" href="envelope-flap.webp?v=98" />
   <link rel="preload" as="image" href="envelope-wreath.webp?v=98" />
@@ -1645,6 +1645,60 @@
     </section>
   </main>
 
+  <!-- V3 Final Question Modal Window (appears automatically 1.5s after Page 6 opens) -->
+  <div
+    class="forever-modal"
+    id="forever-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-hidden="true"
+    aria-labelledby="forever-modal-title"
+  >
+    <div class="forever-modal__backdrop"></div>
+    <div class="forever-modal__card">
+      <div class="forever-modal__ornament" aria-hidden="true">
+        <svg viewBox="0 0 220 26"><use href="#symbol-top-ornament" /></svg>
+      </div>
+      <h3 class="forever-modal__title" id="forever-modal-title">
+        Извини меня за это, пожалуйста.
+      </h3>
+      <p class="forever-modal__text">
+        Надеюсь, тебе этот конверт и письма понравились, я правда старался.
+      </p>
+      <div class="forever-modal__divider" aria-hidden="true">
+        <span class="forever-modal__divider-line"></span>
+        <span class="forever-modal__divider-star">✦</span>
+        <span class="forever-modal__divider-line"></span>
+      </div>
+      <p class="forever-modal__question">
+        Что бы ни было, вместе навсегда?
+      </p>
+      <div class="forever-modal__actions">
+        <button
+          type="button"
+          class="forever-btn forever-btn--yes"
+          data-forever-answer="Конечно"
+        >
+          Конечно
+        </button>
+        <button
+          type="button"
+          class="forever-btn forever-btn--maybe"
+          data-forever-answer="Мб"
+        >
+          Мб
+        </button>
+        <button
+          type="button"
+          class="forever-btn forever-btn--no"
+          data-forever-answer="Нет"
+        >
+          Нет
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Instant Privacy & Anti-Screenshot Blackout Shield -->
   <div class="privacy-shield" id="privacy-shield" aria-hidden="true">
     <div class="privacy-shield__card">
@@ -1667,6 +1721,6 @@
     </div>
   </div>
 
-  <script src="script.js?v=303"></script>
+  <script src="script.js?v=304"></script>
 </body>
 </html>

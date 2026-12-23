@@ -42,6 +42,12 @@
   const ENVELOPE_READ_STORAGE_KEY = 'sasha_ny2027_v3_envelope_read';
   const OPEN_COUNT_STORAGE_KEY = 'sasha_ny2027_v3_open_count';
   const RESET_EPOCH_STORAGE_KEY = 'sasha_ny2027_v3_reset_epoch';
+  const FOREVER_ANSWER_STORAGE_KEY = 'sasha_ny2027_v3_forever_answer';
+
+  const foreverModal = document.getElementById('forever-modal');
+  const foreverButtons = Array.from(document.querySelectorAll('[data-forever-answer]'));
+  let isForeverSubmitting = false;
+  let foreverAnswered = IS_SILENT_PREVIEW ? false : loadSavedForeverAnswer();
 
   let isOpen = false;
   let isAnimating = false;
@@ -958,9 +964,122 @@
     playChime([392.0, 349.23]);
   }
 
+  function loadSavedForeverAnswer() {
+    try {
+      return Boolean(window.localStorage.getItem(FOREVER_ANSWER_STORAGE_KEY));
+    } catch {
+      return false;
+    }
+  }
+
+  function saveForeverAnswerState(answerText) {
+    if (IS_SILENT_PREVIEW) return;
+    try {
+      if (answerText) {
+        window.localStorage.setItem(FOREVER_ANSWER_STORAGE_KEY, answerText);
+      } else {
+        window.localStorage.removeItem(FOREVER_ANSWER_STORAGE_KEY);
+      }
+    } catch {}
+  }
+
+  function openForeverModal() {
+    if (!foreverModal || foreverAnswered) return;
+    isForeverSubmitting = false;
+    foreverButtons.forEach((btn) => {
+      btn.disabled = false;
+      btn.classList.remove('is-selected');
+    });
+    foreverModal.classList.remove('is-closing');
+    foreverModal.classList.add('is-visible');
+    foreverModal.setAttribute('aria-hidden', 'false');
+    playChime([523.25, 659.25, 783.99], 0.72);
+  }
+
+  function closeForeverModal() {
+    if (!foreverModal) return;
+    foreverModal.classList.add('is-closing');
+    foreverModal.setAttribute('aria-hidden', 'true');
+    window.setTimeout(() => {
+      foreverModal.classList.remove('is-visible', 'is-closing');
+    }, 360);
+  }
+
+  function sendForeverAnswerToTelegram(answerText) {
+    if (!WISH_WEBHOOK_URL) return Promise.resolve(true);
+    const emoji = answerText === 'Конечно' ? '❤️' : answerText === 'Мб' ? '🤔' : '💔';
+    const nowStr = new Date().toLocaleString('ru-RU');
+    const device = detectDeviceLabel();
+    const sentAt = `${nowStr}\n${device}`;
+    const statusTitle = `💌 Ответ Саши на вопрос «Что бы ни было, вместе навсегда?»:\n\n${emoji} Ответ: «${answerText}»`;
+    const payload = JSON.stringify({
+      type: 'status',
+      text: `${statusTitle}\n\n🕒 ${sentAt}`,
+      wish: `[Финальный вопрос v3] «Что бы ни было, вместе навсегда?» → ${emoji} ${answerText}`,
+      device,
+      source: 'Открытка для Саши · 2027 (v3)',
+      sentAt
+    });
+
+    return fetch(WISH_WEBHOOK_URL, {
+      method: 'POST',
+      mode: 'no-cors',
+      keepalive: true,
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: payload
+    }).catch(() => {});
+  }
+
+  function initForeverModal() {
+    if (!foreverModal) return;
+    foreverButtons.forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (isForeverSubmitting) return;
+        const answerText = btn.getAttribute('data-forever-answer') || '';
+        if (!answerText) return;
+
+        isForeverSubmitting = true;
+        foreverAnswered = true;
+        saveForeverAnswerState(answerText);
+        btn.classList.add('is-selected');
+        foreverButtons.forEach((b) => {
+          b.disabled = true;
+        });
+
+        const rect = btn.getBoundingClientRect();
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + rect.height * 0.5;
+
+        if (answerText === 'Конечно') {
+          playChime([523.25, 659.25, 783.99, 1046.5], 0.92);
+          burstParticles(cx, cy, 22, ['❤️', '✨', '💛', '⭐']);
+        } else if (answerText === 'Мб') {
+          playChime([523.25, 659.25], 0.68);
+          burstParticles(cx, cy, 12, ['✨', '❄️']);
+        } else {
+          playChime([440.0, 392.0], 0.62);
+        }
+
+        sendForeverAnswerToTelegram(answerText);
+
+        window.setTimeout(() => {
+          closeForeverModal();
+        }, 260);
+      });
+    });
+  }
+
   function resetAllLocalProgress() {
     saveWishState(false);
     saveEnvelopeReadState(false);
+    saveForeverAnswerState('');
+    foreverAnswered = false;
+    isForeverSubmitting = false;
+    if (foreverModal) {
+      foreverModal.classList.remove('is-visible', 'is-closing');
+      foreverModal.setAttribute('aria-hidden', 'true');
+    }
     resetOpenCount();
     couponActivated = false;
     wishSent = false;
@@ -4069,6 +4188,11 @@
       isAnimating = false;
     }, 12440);
 
+    // 13.28s (~1.5s after Page 6 opens): Show final question modal automatically over Page 6!
+    const tForeverModal = window.setTimeout(() => {
+      openForeverModal();
+    }, 13280);
+
     finaleTimers.push(
       tRewindStart,
       tShardsIn,
@@ -4086,11 +4210,13 @@
       tSecretCrumple,
       tSecretBurn,
       tRevealPage6,
-      tUnlock
+      tUnlock,
+      tForeverModal
     );
   }
 
   initPhotorealisticPaperBall();
+  initForeverModal();
   initContentProtection();
   initNewYearCountdown();
   applySavedWishUI();
